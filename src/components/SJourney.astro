@@ -1,0 +1,270 @@
+---
+// JOURNEY — professional experience + education.
+// New section written in the existing design language (Bigger Display headings,
+// mono dates, 1px secondary rules, Laurels-style inversion on hover).
+// Dates are exactly as documented; the Kwikster / KreativeTimeBox overlap is real.
+import { experience, education } from '../data/experience'
+---
+
+<section id="journey" class="s-journey" data-intersect>
+  <div class="s__inner">
+    <header class="s__head">
+      <h2 class="s__title">Journey</h2>
+      <p class="s__kicker">// Where I've shipped · where I learned</p>
+    </header>
+
+    <div class="s__group">
+      <h3 class="s__label"><span>01</span> Experience</h3>
+      <ol class="s__rows">
+        {
+          experience.map((r, i) => (
+            <li class="s__row" style={`--i:${i}`}>
+              <p class="s__date">
+                <time>{r.start}</time>
+                <span aria-hidden="true"> — </span>
+                <span class="u-sr-only"> to </span>
+                <time>{r.end}</time>
+              </p>
+              <div class="s__main">
+                <p class="s__role">{r.role}</p>
+                <p class="s__org">{r.company}</p>
+              </div>
+              <p class="s__desc">{r.summary}</p>
+            </li>
+          ))
+        }
+      </ol>
+    </div>
+
+    <div class="s__group">
+      <h3 class="s__label"><span>02</span> Education</h3>
+      <ol class="s__rows">
+        {
+          education.map((e, i) => (
+            <li class="s__row s__row--edu" style={`--i:${i}`}>
+              <p class="s__date">{e.period ?? '—'}</p>
+              <div class="s__main">
+                <p class="s__role">{e.qualification}</p>
+                <p class="s__org">{e.institution}</p>
+              </div>
+              <p class="s__desc">{e.detail && <span class="s__badge">{e.detail}</span>}</p>
+            </li>
+          ))
+        }
+      </ol>
+    </div>
+  </div>
+</section>
+
+<style lang="scss">
+  .s-journey {
+    --width: min(76rem, calc(100vw - 6rem));
+
+    position: relative;
+    z-index: 3;
+
+    padding: 10rem 0;
+
+    color: color(secondary);
+    background: color(primary);
+
+    @include mq(tablet-sm) {
+      --width: calc(100vw - 3rem);
+      padding: 6rem 0;
+    }
+
+    @include mq(phone) {
+      --width: calc(100vw - 2rem);
+      padding: 4.5rem 0;
+    }
+  }
+
+  .s__inner {
+    margin: 0 auto;
+    width: var(--width);
+  }
+
+  .s__head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 1rem 2rem;
+    margin-bottom: 3.5rem;
+  }
+
+  .s__title {
+    margin: 0;
+
+    font: 700 min(13vw, 11rem) / 0.82 font-family(bigger);
+    text-transform: uppercase;
+  }
+
+  .s__kicker {
+    margin: 0;
+    padding-bottom: 0.6rem;
+
+    font: 700 0.75rem / 1.4 font-family(fraktion);
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+  }
+
+  .s__group + .s__group {
+    margin-top: 4rem;
+  }
+
+  .s__label {
+    display: flex;
+    gap: 0.75rem;
+    margin: 0;
+    padding: 0 0 2px;
+
+    color: color(primary);
+    font: 700 12px / 24px font-family(fraktion);
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    background: color(secondary);
+
+    span {
+      padding: 0 0.75rem;
+
+      border-right: 1px solid color(primary);
+    }
+  }
+
+  .s__rows {
+    margin: 0;
+    padding: 0;
+
+    list-style: none;
+    border: 1px solid color(secondary);
+    border-top: 0;
+  }
+
+  .s__row {
+    display: grid;
+    grid-template-columns: 11rem minmax(0, 1.1fr) minmax(0, 1fr);
+    gap: 2rem;
+    align-items: start;
+    padding: 1.75rem 1.5rem;
+
+    transition: background-color 0.4s ease(out-quint), color 0.4s ease(out-quint),
+      opacity 0.9s ease(out-quint) calc(var(--i) * 0.1s),
+      translate 0.9s ease(out-quint) calc(var(--i) * 0.1s);
+
+    & + & {
+      border-top: 1px solid color(secondary);
+    }
+
+    &:hover {
+      color: color(primary);
+      background: color(secondary);
+
+      .s__badge {
+        color: color(secondary);
+        background: color(primary);
+      }
+    }
+
+    @include mq(tablet) {
+      grid-template-columns: 9rem minmax(0, 1fr);
+
+      .s__desc {
+        grid-column: 2;
+      }
+    }
+
+    @include mq(tablet-sm) {
+      grid-template-columns: 1fr;
+      gap: 0.75rem;
+      padding: 1.25rem 1rem;
+
+      .s__desc {
+        grid-column: auto;
+      }
+    }
+  }
+
+  // entrance — only applied while the section is still below the viewport (JS adds
+  // the class), so content is always visible without JavaScript
+  .s-journey:global(.is-out-of-view-bottom) .s__row {
+    opacity: 0;
+    translate: 0 2rem;
+  }
+
+  .s__date {
+    margin: 0;
+    padding-top: 0.35rem;
+
+    font: 700 0.8125rem / 1.4 font-family(fraktion);
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
+    white-space: nowrap;
+  }
+
+  .s__main {
+    min-width: 0;
+  }
+
+  .s__role {
+    margin: 0;
+
+    font: 700 2.6rem / 0.9 font-family(bigger);
+    text-transform: uppercase;
+    overflow-wrap: anywhere;
+
+    @include mq(desktop-xs) {
+      font-size: 2.1rem;
+    }
+
+    @include mq(phone) {
+      font-size: 1.75rem;
+    }
+  }
+
+  .s__org {
+    margin: 0.4rem 0 0;
+
+    font: 200 1.25rem / 1.25 font-family(editorial);
+
+    @include mq(phone) {
+      font-size: 1.05rem;
+    }
+  }
+
+  .s__desc {
+    margin: 0;
+
+    font: 200 1.0625rem / 1.45 font-family(editorial);
+  }
+
+  .s__row--edu .s__role {
+    font-size: 2rem;
+
+    @include mq(phone) {
+      font-size: 1.5rem;
+    }
+  }
+
+  .s__badge {
+    display: inline-block;
+    padding: 0.5rem 0.8rem;
+
+    color: color(primary);
+    font: 700 0.875rem / 1 font-family(fraktion);
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    background: color(secondary);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .s__row {
+      transition: background-color 0.2s, color 0.2s;
+    }
+
+    .s-journey:global(.is-out-of-view-bottom) .s__row {
+      opacity: 1;
+      translate: none;
+    }
+  }
+</style>

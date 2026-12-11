@@ -1,0 +1,273 @@
+---
+/**
+ * Premium cursor — a precise dot that tracks the pointer 1:1 and a ring that
+ * glides after it with an eased lerp. The ring swells over anything clickable,
+ * turns into a "drag" ring over draggable things, tightens on press, and gives
+ * way to the native caret over text fields.
+ *
+ * Performance: only `transform` / `opacity` change (GPU-composited), the rAF loop
+ * sleeps as soon as the ring has caught up, and the whole thing is skipped on
+ * touch devices and for visitors who prefer reduced motion (native cursor stays).
+ *
+ * Any element can show a label in the ring with `data-cursor="View"`.
+ */
+---
+
+<div class="c-cursor js-cursor" aria-hidden="true">
+  <div class="c-cursor__ring js-cursor-ring">
+    <span class="c-cursor__ring__in"></span>
+    <span class="c-cursor__label js-cursor-label"></span>
+  </div>
+  <div class="c-cursor__dot js-cursor-dot"></div>
+</div>
+
+<script>
+  const root = document.documentElement
+  const fine = window.matchMedia('(hover: hover) and (pointer: fine)')
+  const reduce = window.matchMedia('(prefers-reduced-motion: reduce)')
+  const el = document.querySelector('.js-cursor') as HTMLElement | null
+
+  if (el && fine.matches && !reduce.matches) {
+    const ring = el.querySelector('.js-cursor-ring') as HTMLElement
+    const dot = el.querySelector('.js-cursor-dot') as HTMLElement
+    const label = el.querySelector('.js-cursor-label') as HTMLElement
+
+    const INTERACTIVE = 'a, button, [role="button"], label, summary, select, .js-scout, [data-cursor]'
+    const DRAG = '.a-object, .js-thumb'
+    const TEXT = 'input:not([type="button"]):not([type="submit"]):not([type="color"]):not([type="checkbox"]):not([type="radio"]), textarea, [contenteditable="true"]'
+
+    // pointer (target) and ring (eased) positions
+    let mx = -100
+    let my = -100
+    let rx = -100
+    let ry = -100
+    let raf = 0
+    let shown = false
+
+    const EASE = 0.2 // ring follow speed — lower = silkier, higher = snappier
+
+    const loop = () => {
+      rx += (mx - rx) * EASE
+      ry += (my - ry) * EASE
+      ring.style.transform = `translate3d(${rx}px, ${ry}px, 0)`
+
+      // sleep once the ring has caught up — no idle per-frame work
+      if (Math.abs(mx - rx) < 0.1 && Math.abs(my - ry) < 0.1) {
+        rx = mx
+        ry = my
+        ring.style.transform = `translate3d(${rx}px, ${ry}px, 0)`
+        raf = 0
+        return
+      }
+      raf = requestAnimationFrame(loop)
+    }
+    const wake = () => {
+      if (!raf) raf = requestAnimationFrame(loop)
+    }
+
+    const onMove = (e: PointerEvent) => {
+      if (e.pointerType && e.pointerType !== 'mouse') return
+      mx = e.clientX
+      my = e.clientY
+      dot.style.transform = `translate3d(${mx}px, ${my}px, 0)`
+
+      if (!shown) {
+        // first move: start the ring on the pointer instead of flying in from a corner
+        shown = true
+        rx = mx
+        ry = my
+        root.classList.add('has-cursor')
+        el.classList.add('is-on')
+      }
+      wake()
+    }
+
+    let current: Element | null = null
+    const onOver = (e: PointerEvent) => {
+      const t = e.target as Element
+      if (!t || !t.closest || t === current) return
+      current = t
+
+      const text = t.closest(TEXT)
+      const drag = !text && t.closest(DRAG)
+      const hit = !text && !drag && (t.closest(INTERACTIVE) as HTMLElement | null)
+
+      el.classList.toggle('is-text', !!text)
+      el.classList.toggle('is-drag', !!drag)
+      el.classList.toggle('is-hover', !!hit)
+
+      const txt = hit ? hit.getAttribute('data-cursor') || '' : drag ? 'Drag' : ''
+      label.textContent = txt
+      el.classList.toggle('has-label', !!txt)
+    }
+
+    window.addEventListener('pointermove', onMove, { passive: true })
+    document.addEventListener('pointerover', onOver, { passive: true })
+    window.addEventListener('pointerdown', () => el.classList.add('is-down'), { passive: true })
+    window.addEventListener('pointerup', () => el.classList.remove('is-down'), { passive: true })
+    document.addEventListener('pointerleave', () => el.classList.remove('is-on'))
+    document.addEventListener('pointerenter', () => shown && el.classList.add('is-on'))
+    window.addEventListener('blur', () => el.classList.remove('is-on', 'is-down'))
+
+    // if the device changes (e.g. a touchscreen laptop switching modes), hand back the native cursor
+    fine.addEventListener?.('change', (e) => {
+      if (!e.matches) {
+        root.classList.remove('has-cursor')
+        el.classList.remove('is-on')
+      }
+    })
+  }
+</script>
+
+<style lang="scss" is:global>
+  // hide the native pointer only once the custom one is live
+  html.has-cursor,
+  html.has-cursor * {
+    cursor: none !important;
+  }
+
+  html.has-cursor input:not([type='button']):not([type='submit']):not([type='color']):not([type='checkbox']):not([type='radio']),
+  html.has-cursor textarea,
+  html.has-cursor [contenteditable='true'] {
+    cursor: text !important;
+  }
+
+  .c-cursor {
+    position: fixed;
+    inset: 0;
+    z-index: 10000;
+
+    pointer-events: none;
+
+    opacity: 0;
+    transition: opacity 0.3s ease;
+
+    &.is-on {
+      opacity: 1;
+    }
+
+    &.is-text {
+      opacity: 0;
+    }
+  }
+
+  .c-cursor__dot,
+  .c-cursor__ring {
+    position: absolute;
+    top: 0;
+    left: 0;
+
+    will-change: transform;
+  }
+
+  .c-cursor__dot {
+    width: 0;
+    height: 0;
+
+    &:before {
+      position: absolute;
+      top: -3.5px;
+      left: -3.5px;
+
+      width: 7px;
+      height: 7px;
+
+      background: var(--color-secondary, #160000);
+      border-radius: 50%;
+      box-shadow: 0 0 0 1.5px rgba(255, 246, 242, 0.7);
+
+      transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+
+      content: '';
+    }
+  }
+
+  .c-cursor__ring {
+    width: 0;
+    height: 0;
+  }
+
+  .c-cursor__ring__in {
+    position: absolute;
+    top: -19px;
+    left: -19px;
+
+    width: 38px;
+    height: 38px;
+
+    border: 1.5px solid var(--color-secondary, #160000);
+    border-radius: 50%;
+    box-shadow:
+      0 0 0 1px rgba(255, 246, 242, 0.35),
+      inset 0 0 0 1px rgba(255, 246, 242, 0.25);
+
+    transition:
+      transform 0.5s cubic-bezier(0.22, 1, 0.36, 1),
+      background-color 0.35s ease,
+      border-color 0.35s ease;
+  }
+
+  .c-cursor__label {
+    position: absolute;
+    top: 0;
+    left: 0;
+
+    color: var(--color-white, #fff0eb);
+    font: 700 9px / 1 'Geist Mono', monospace;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    white-space: nowrap;
+
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.6);
+    transition:
+      opacity 0.25s ease,
+      transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  /* hovering something clickable: ring swells and fills softly, dot steps aside */
+  .c-cursor.is-hover {
+    .c-cursor__ring__in {
+      transform: scale(1.65);
+      background-color: rgba(22, 0, 0, 0.1);
+    }
+
+    .c-cursor__dot:before {
+      transform: scale(0.45);
+    }
+  }
+
+  /* draggable / labelled: solid ring with a label inside */
+  .c-cursor.is-drag,
+  .c-cursor.has-label {
+    .c-cursor__ring__in {
+      transform: scale(2.1);
+      background-color: var(--color-secondary, #160000);
+    }
+
+    .c-cursor__dot:before {
+      transform: scale(0);
+    }
+
+    .c-cursor__label {
+      opacity: 1;
+      transform: translate(-50%, -50%) scale(1);
+    }
+  }
+
+  /* press: everything tightens */
+  .c-cursor.is-down {
+    .c-cursor__ring__in {
+      transform: scale(0.8);
+    }
+
+    &.is-hover .c-cursor__ring__in {
+      transform: scale(1.35);
+    }
+
+    &.is-drag .c-cursor__ring__in,
+    &.has-label .c-cursor__ring__in {
+      transform: scale(1.8);
+    }
+  }
+</style>

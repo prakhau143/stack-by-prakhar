@@ -1,0 +1,113 @@
+---
+/**
+ * "Neural PM" monogram — the P and M are drawn as a single neural-network
+ * graph: strokes are the weights, round nodes are the neurons, and one
+ * "active" neuron pulses. Colours come from the theme CSS variables so the
+ * mark follows every palette the repaint tool applies.
+ */
+interface Props {
+  class?: string
+}
+const { class: className } = Astro.props
+---
+
+<svg
+  class:list={['a-logo', className]}
+  viewBox="4 2 66 44"
+  role="img"
+  aria-hidden="true"
+  focusable="false"
+>
+  <!-- faint synapses linking the two letters into one network -->
+  <g class="a-logo__synapse">
+    <path d="M26 17 L37 8" />
+    <path d="M26 17 L37 40" />
+    <path d="M10 40 L37 40" />
+  </g>
+
+  <!-- letter strokes -->
+  <g class="a-logo__stroke">
+    <path d="M10 40 V8 H17 a9 9 0 0 1 0 18 H10" />
+    <path d="M37 40 V8 L50 27 L63 8 V40" />
+  </g>
+
+  <!-- neurons -->
+  <g class="a-logo__node">
+    <circle cx="10" cy="40" r="3.2" />
+    <circle cx="10" cy="8" r="3.2" />
+    <circle cx="26" cy="17" r="3.2" />
+    <circle cx="37" cy="8" r="3.2" />
+    <circle cx="37" cy="40" r="3.2" />
+    <circle cx="63" cy="8" r="3.2" />
+    <circle cx="63" cy="40" r="3.2" />
+  </g>
+
+  <!-- the active neuron -->
+  <circle class="a-logo__pulse" cx="50" cy="27" r="3.4" />
+  <circle class="a-logo__core" cx="50" cy="27" r="3.4" />
+</svg>
+
+<style lang="scss">
+  .a-logo {
+    display: block;
+    width: auto;
+    height: 100%;
+    overflow: visible;
+  }
+
+  .a-logo__stroke path {
+    fill: none;
+    stroke: var(--color-primary);
+    stroke-width: 4.6;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  .a-logo__synapse path {
+    fill: none;
+    stroke: var(--color-primary);
+    stroke-width: 1.1;
+    stroke-dasharray: 1.6 2.4;
+    stroke-linecap: round;
+    opacity: 0.55;
+  }
+
+  .a-logo__node circle {
+    fill: var(--color-white);
+    stroke: var(--color-secondary);
+    stroke-width: 1.6;
+  }
+
+  .a-logo__core {
+    fill: var(--color-white);
+    stroke: var(--color-primary);
+    stroke-width: 1.8;
+  }
+
+  .a-logo__pulse {
+    fill: var(--color-primary);
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: a-logo-pulse 2.6s ease-out infinite;
+  }
+
+  @keyframes a-logo-pulse {
+    0% {
+      opacity: 0.7;
+      transform: scale(1);
+    }
+
+    70%,
+    100% {
+      opacity: 0;
+      transform: scale(3.2);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .a-logo__pulse {
+      animation: none;
+      opacity: 0;
+    }
+  }
+</style>

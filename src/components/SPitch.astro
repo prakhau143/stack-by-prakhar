@@ -1,0 +1,1845 @@
+---
+// THE PITCH — the tech stack as a 9-a-side match between two kit-inspired squads.
+// Python Whites (home, white kit) vs Stack Stripes (away, blue & red stripes).
+// Both sides play 1-3-3-2 (9 players). 5 subs per side sit in the dugouts either
+// side of the pitch; the remaining 10 skills are the captain collection at the end.
+// Every jersey (starter, sub, captain) flips front ↔ back through the shared <AFlip>.
+// Players are reusable inline-SVG sprites (<symbol id="pl-body"> / "pl-back") recoloured
+// per kit through CSS custom properties — no images, no 3D, no extra libraries.
+// Data lives in src/data/skills.ts.
+import { teams, captains, UNDOCUMENTED_EXP_LABEL } from '../data/skills'
+import type { Player, Team } from '../data/skills'
+import AFlip from './AFlip.astro'
+import ATrophy from './ATrophy.astro'
+import { captainFront, captainBack } from '../utils/captainArt'
+
+const ROLE: Record<string, string> = {
+  GK: 'Goalkeeper',
+  DEF: 'Defender',
+  MID: 'Midfielder',
+  ST: 'Striker',
+  SUB: 'Substitute',
+}
+
+// Formation slots in pitch space (X along the length 0→1, Y across 0→1), home side.
+const SLOTS: [number, number][] = [
+  [0.062, 0.5], // GK
+  [0.165, 0.2], [0.165, 0.5], [0.165, 0.8], // DEF
+  [0.3, 0.22], [0.315, 0.5], [0.3, 0.78], // MID
+  [0.43, 0.34], [0.43, 0.66], // ST
+]
+
+// The field SVG is 1120 × 720 with the 1050 × 680 pitch inset (35, 20) so the goals
+// sit outside the goal line. On phones the same art is rotated to portrait.
+// Portrait rows are narrower apart, so phones get their own depth per slot.
+const PORTRAIT_X = [0.052, 0.19, 0.19, 0.19, 0.315, 0.33, 0.315, 0.44, 0.44]
+const pct = (v: number) => +v.toFixed(3)
+const place = (side: Team['id'], i: number) => {
+  let [X, Y] = SLOTS[i]
+  let PX = PORTRAIT_X[i]
+  if (side === 'away') [X, Y, PX] = [1 - X, 1 - Y, 1 - PX]
+  return {
+    x: pct(((35 + X * 1050) / 1120) * 100),
+    y: pct(((20 + Y * 680) / 720) * 100),
+    vx: pct(((20 + (1 - Y) * 680) / 720) * 100),
+    vy: pct(((35 + PX * 1050) / 1120) * 100),
+  }
+}
+
+// chest print: shrink long names so they always sit inside the torso (34 units wide)
+const chest = (t: string) => {
+  const label = t.toUpperCase()
+  const fs = Math.min(11, 34 / (label.length * 0.43))
+  return { label, fs: pct(fs), fit: label.length * 0.43 * 11 > 34 }
+}
+
+const SKIN = ['#e7b089', '#c4875a', '#8a5638', '#f0c8a2', '#a86b45']
+const kitClass = (team: Team, pl: Player) =>
+  `is-${team.id}` + (pl.role === 'GK' ? ' is-gk' : '')
+const info = (team: Team, pl: Player) => ({
+  name: pl.t,
+  exp: pl.exp ?? UNDOCUMENTED_EXP_LABEL,
+  note: pl.note,
+  meta: `${team.name} · ${ROLE[pl.role]} · #${pl.n}`,
+})
+
+const starters = teams.flatMap((team) =>
+  team.starters.map((pl, i) => ({
+    team,
+    pl,
+    pos: place(team.id, i),
+    chest: chest(pl.t),
+    skin: SKIN[(pl.n + (team.id === 'away' ? 2 : 0)) % SKIN.length],
+    info: info(team, pl),
+  })),
+)
+
+const benches = teams.map((team) => ({
+  team,
+  subs: team.subs.map((pl) => ({
+    pl,
+    chest: chest(pl.t),
+    skin: SKIN[(pl.n + 1) % SKIN.length],
+    info: info(team, pl),
+  })),
+}))
+
+// back-of-shirt name, fitted to the 34-unit-wide back
+const backName = (t: string) => {
+  const label = t.toUpperCase()
+  const fs = Math.min(9, 34 / (label.length * 0.43))
+  return { label, fs: pct(fs), fit: label.length * 0.43 * 9 > 34 }
+}
+
+const caps = captains.map((c) => ({
+  c,
+  num: String(c.n).padStart(2, '0'),
+  front: captainFront(c),
+  back: captainBack(c),
+  info: {
+    name: c.t,
+    exp: c.exp ?? UNDOCUMENTED_EXP_LABEL,
+    note: c.note,
+    meta: `${c.club.name} · Capt. ${c.club.captain} · #${String(c.n).padStart(2, '0')}`,
+  },
+}))
+const capsLeft = caps.slice(0, 5)
+const capsRight = caps.slice(5)
+const home = teams[0]
+const away = teams[1]
+const subCount = teams.reduce((n, t) => n + t.subs.length, 0)
+const starterCount = starters.length
+
+// pitch markings, drawn once in landscape space and reused for portrait
+const W = '#fff6f2'
+---
+
+<section class="s-pitch" id="stack" data-intersect>
+  <canvas class="s__snow js-pitch-snow" aria-hidden="true"></canvas>
+
+  <!-- shared sprite + kit patterns (referenced by every player) -->
+  <svg class="s__defs" width="0" height="0" aria-hidden="true" focusable="false">
+    <defs>
+      <pattern id="kit-stripes" patternUnits="userSpaceOnUse" width="12" height="12">
+        <rect width="6" height="12" fill="#1f4fa6" />
+        <rect x="6" width="6" height="12" fill="#a8123f" />
+      </pattern>
+      <pattern id="goal-net" patternUnits="userSpaceOnUse" width="6" height="6" patternTransform="rotate(45)">
+        <path d="M0 0 H6 M0 0 V6" stroke="#fff6f2" stroke-width="0.8" opacity="0.55" />
+      </pattern>
+      <symbol id="pl-body" viewBox="0 0 60 96">
+        <ellipse cx="30" cy="92" rx="17" ry="3.6" style="fill:rgba(0,0,0,.32)" />
+        <!-- legs -->
+        <rect x="19" y="68" width="8" height="10" rx="3" style="fill:var(--skin)" />
+        <rect x="33" y="68" width="8" height="10" rx="3" style="fill:var(--skin)" />
+        <rect x="19" y="76" width="8" height="11" rx="1.5" style="fill:var(--sock)" />
+        <rect x="33" y="76" width="8" height="11" rx="1.5" style="fill:var(--sock)" />
+        <rect x="19" y="77.5" width="8" height="1.6" style="fill:var(--trim)" />
+        <rect x="33" y="77.5" width="8" height="1.6" style="fill:var(--trim)" />
+        <!-- boots -->
+        <path d="M18 86 h9.5 v3 a1.6 1.6 0 0 1 -1.6 1.6 h-10.2 a2.4 2.4 0 0 1 0 -3.2 z" style="fill:var(--boot)" />
+        <path d="M32.5 86 h9.5 l2.3 1.4 a2.4 2.4 0 0 1 0 3.2 h-10.2 a1.6 1.6 0 0 1 -1.6 -1.6 z" style="fill:var(--boot)" />
+        <!-- arms (behind the shirt) -->
+        <path d="M6.5 42 L5 55" style="stroke:var(--skin);stroke-width:5.4;stroke-linecap:round;fill:none" />
+        <path d="M53.5 42 L55 55" style="stroke:var(--skin);stroke-width:5.4;stroke-linecap:round;fill:none" />
+        <circle cx="5" cy="56.5" r="3.2" style="fill:var(--glove)" />
+        <circle cx="55" cy="56.5" r="3.2" style="fill:var(--glove)" />
+        <!-- shorts -->
+        <path d="M13 58 H47 L48.5 71 H32.2 L30 66.5 L27.8 71 H11.5 Z" style="fill:var(--shorts)" />
+        <path d="M11.9 68.6 H27.4 M32.6 68.6 H48.1" style="stroke:var(--trim);stroke-width:1.2;fill:none" />
+        <!-- neck + head -->
+        <rect x="25.5" y="15" width="9" height="9" rx="2" style="fill:var(--skin)" />
+        <circle cx="30" cy="11" r="8.6" style="fill:var(--skin)" />
+        <path d="M21.4 10.6 a8.6 8.6 0 0 1 17.2 0 q-3.2 -3.4 -8.6 -3.6 q-5.4 .2 -8.6 3.6 z" style="fill:var(--hair)" />
+        <!-- shirt with sleeves -->
+        <path d="M10 25.5 Q30 20.5 50 25.5 L57.5 35.5 L54 45 L50 43 L50.5 61 L9.5 61 L10 43 L6 45 L2.5 35.5 Z" style="fill:var(--shirt);stroke:var(--seam);stroke-width:0.8" />
+        <path d="M3.4 37.6 L7.2 45 M56.6 37.6 L52.8 45" style="stroke:var(--trim);stroke-width:1.6;fill:none" />
+        <path d="M24.5 23.3 L30 29.5 L35.5 23.3" style="stroke:var(--trim);stroke-width:1.8;fill:none;stroke-linejoin:round" />
+        <path d="M9.6 59.4 H50.4" style="stroke:var(--trim);stroke-width:1.4;fill:none" />
+      </symbol>
+      <!-- the same footballer seen from behind: no collar V, hair covers the head -->
+      <symbol id="pl-back" viewBox="0 0 60 96">
+        <ellipse cx="30" cy="92" rx="17" ry="3.6" style="fill:rgba(0,0,0,.32)" />
+        <rect x="19" y="68" width="8" height="10" rx="3" style="fill:var(--skin)" />
+        <rect x="33" y="68" width="8" height="10" rx="3" style="fill:var(--skin)" />
+        <rect x="19" y="76" width="8" height="11" rx="1.5" style="fill:var(--sock)" />
+        <rect x="33" y="76" width="8" height="11" rx="1.5" style="fill:var(--sock)" />
+        <rect x="19" y="77.5" width="8" height="1.6" style="fill:var(--trim)" />
+        <rect x="33" y="77.5" width="8" height="1.6" style="fill:var(--trim)" />
+        <path d="M18 86 h9.5 v3 a1.6 1.6 0 0 1 -1.6 1.6 h-10.2 a2.4 2.4 0 0 1 0 -3.2 z" style="fill:var(--boot)" />
+        <path d="M32.5 86 h9.5 l2.3 1.4 a2.4 2.4 0 0 1 0 3.2 h-10.2 a1.6 1.6 0 0 1 -1.6 -1.6 z" style="fill:var(--boot)" />
+        <path d="M6.5 42 L5 55" style="stroke:var(--skin);stroke-width:5.4;stroke-linecap:round;fill:none" />
+        <path d="M53.5 42 L55 55" style="stroke:var(--skin);stroke-width:5.4;stroke-linecap:round;fill:none" />
+        <circle cx="5" cy="56.5" r="3.2" style="fill:var(--glove)" />
+        <circle cx="55" cy="56.5" r="3.2" style="fill:var(--glove)" />
+        <path d="M13 58 H47 L48.5 71 H11.5 Z" style="fill:var(--shorts)" />
+        <path d="M30 60 V71" style="stroke:rgba(0,0,0,.25);stroke-width:1;fill:none" />
+        <rect x="25.5" y="15" width="9" height="9" rx="2" style="fill:var(--skin)" />
+        <circle cx="30" cy="11" r="8.6" style="fill:var(--skin)" />
+        <path d="M21.4 11 a8.6 8.6 0 0 1 17.2 0 q.2 6 -3 8.4 q-5.6 1.8 -11.2 0 q-3.2 -2.4 -3 -8.4 z" style="fill:var(--hair)" />
+        <path d="M10 25.5 Q30 20.5 50 25.5 L57.5 35.5 L54 45 L50 43 L50.5 61 L9.5 61 L10 43 L6 45 L2.5 35.5 Z" style="fill:var(--shirt);stroke:var(--seam);stroke-width:0.8" />
+        <path d="M3.4 37.6 L7.2 45 M56.6 37.6 L52.8 45" style="stroke:var(--trim);stroke-width:1.6;fill:none" />
+        <path d="M24 23.6 Q30 26 36 23.6" style="stroke:var(--trim);stroke-width:1.8;fill:none;stroke-linecap:round" />
+        <path d="M9.6 59.4 H50.4" style="stroke:var(--trim);stroke-width:1.4;fill:none" />
+      </symbol>
+      <!-- captain portrait volume shading -->
+      <linearGradient id="cap-shade" x1="0" y1="0" x2="1" y2="0">
+        <stop offset="0" stop-color="#000" stop-opacity="0.22" />
+        <stop offset="0.25" stop-color="#000" stop-opacity="0" />
+        <stop offset="0.75" stop-color="#000" stop-opacity="0" />
+        <stop offset="1" stop-color="#000" stop-opacity="0.24" />
+      </linearGradient>
+    </defs>
+  </svg>
+
+  <div class="s__head">
+    <div class="s__tag">// Matchday — 9 v 9 · hover or tap any player to scout</div>
+    <h2 class="s__title">The Stack</h2>
+
+    <div class="s__score" aria-label={`${home.name} versus ${away.name}, nine players a side`}>
+      <div class="s__score__team is-home">
+        <svg class="s__crest" viewBox="0 0 40 46" aria-hidden="true">
+          <path d="M20 2 L37 8 V22 C37 33 29.5 40.5 20 44 C10.5 40.5 3 33 3 22 V8 Z" fill="#f7f4ec" stroke="#c9a227" stroke-width="2.4" />
+          <path d="M3 14 H37" stroke="#c9a227" stroke-width="1.2" />
+          <text x="20" y="34" text-anchor="middle" class="s__crest__txt" fill="#1b2340">PY</text>
+        </svg>
+        <span class="s__score__name">{home.name}</span>
+        <span class="s__score__side">Home</span>
+      </div>
+
+      <div class="s__score__mid">
+        <span class="s__score__board"><b>09</b><i>—</i><b>09</b></span>
+        <span class="s__score__sub">players a side</span>
+      </div>
+
+      <div class="s__score__team is-away">
+        <svg class="s__crest" viewBox="0 0 40 46" aria-hidden="true">
+          <clipPath id="crest-away"><path d="M20 2 L37 8 V22 C37 33 29.5 40.5 20 44 C10.5 40.5 3 33 3 22 V8 Z" /></clipPath>
+          <g clip-path="url(#crest-away)">
+            <rect width="40" height="46" fill="url(#kit-stripes)" />
+            <rect width="40" height="14" fill="#160000" />
+          </g>
+          <path d="M20 2 L37 8 V22 C37 33 29.5 40.5 20 44 C10.5 40.5 3 33 3 22 V8 Z" fill="none" stroke="#ffd447" stroke-width="2.4" />
+          <text x="20" y="34" text-anchor="middle" class="s__crest__txt" fill="#ffd447">ST</text>
+        </svg>
+        <span class="s__score__name">{away.name}</span>
+        <span class="s__score__side">Away</span>
+      </div>
+    </div>
+
+    <div class="s__readout js-readout" aria-live="polite">
+      <span class="s__readout__hint">Hover or tap any player or sub to reveal the experience behind it.</span>
+    </div>
+  </div>
+
+  <div class="s__arena">
+    {
+      benches.map(({ team, subs }) => (
+        <aside class:list={['s__dugout', `is-${team.id}`]} aria-label={`${team.name} substitutes`}>
+          <div class="s__dugout__head">
+            <span class="s__dugout__k">{team.id === 'home' ? 'Home' : 'Away'} bench</span>
+            <span class="s__dugout__name">{team.name}</span>
+          </div>
+          <ul class="s__dugout__list">
+            {subs.map(({ pl, chest: c, skin, info: d }) => (
+              <li>
+                <AFlip
+                  class={`s__sub js-sub js-scout ${kitClass(team, pl)}`}
+                  data-name={d.name}
+                  data-exp={d.exp}
+                  data-note={d.note}
+                  data-meta={d.meta}
+                  aria-label={`${d.name} — ${d.meta}, ${d.exp}. Press to flip the jersey.`}
+                  style={`--skin:${skin}`}
+                >
+                  <svg slot="front" class="s__sub__svg" viewBox="0 0 60 96" aria-hidden="true">
+                    <use href="#pl-body" />
+                    <text x="30" y="40" text-anchor="middle" class="s__num" font-size="13">{pl.n}</text>
+                  </svg>
+                  <svg slot="back" class="s__sub__svg" viewBox="0 0 60 96" aria-hidden="true">
+                    <use href="#pl-back" />
+                    <text x="30" y="35" text-anchor="middle" class="s__num" font-size={backName(pl.t).fs} textLength={backName(pl.t).fit ? 34 : undefined} lengthAdjust={backName(pl.t).fit ? 'spacingAndGlyphs' : undefined}>{backName(pl.t).label}</text>
+                    <text x="30" y="53" text-anchor="middle" class="s__num" font-size="17">{pl.n}</text>
+                  </svg>
+                  <span class="s__sub__txt">
+                    <span class="s__sub__name">
+                      <em>{pl.n}</em>
+                      {d.name}
+                    </span>
+                    <span class="s__sub__role">{d.note}</span>
+                  </span>
+                </AFlip>
+              </li>
+            ))}
+          </ul>
+        </aside>
+      ))
+    }
+
+    <div class="s__field-wrap">
+      <div class="s__field js-field">
+        <!-- landscape art -->
+        <svg class="s__art s__art--h" viewBox="0 0 1120 720" preserveAspectRatio="none" aria-hidden="true">
+          <g class="js-art">
+            <rect width="1120" height="720" fill="#0b6a2e" />
+            {Array.from({ length: 14 }, (_, i) => (
+              <rect x={35 + i * 75} y="20" width="75" height="680" fill={i % 2 ? '#0d7432' : '#11823a'} />
+            ))}
+            <rect x="35" y="20" width="1050" height="680" fill="url(#grass-sheen)" />
+            <linearGradient id="grass-sheen" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0" stop-color="#fff" stop-opacity="0.07" />
+              <stop offset="0.5" stop-color="#fff" stop-opacity="0" />
+              <stop offset="1" stop-color="#000" stop-opacity="0.12" />
+            </linearGradient>
+            <g fill="none" stroke={W} stroke-width="2.4">
+              <rect x="35" y="20" width="1050" height="680" />
+              <line x1="560" y1="20" x2="560" y2="700" />
+              <circle cx="560" cy="360" r="91.5" />
+              <rect x="35" y="158.5" width="165" height="403" />
+              <rect x="35" y="268.5" width="55" height="183" />
+              <path d="M 200 287 A 91.5 91.5 0 0 1 200 433" />
+              <rect x="920" y="158.5" width="165" height="403" />
+              <rect x="1030" y="268.5" width="55" height="183" />
+              <path d="M 920 287 A 91.5 91.5 0 0 0 920 433" />
+              <path d="M 35 30 A 10 10 0 0 0 45 20" />
+              <path d="M 1075 20 A 10 10 0 0 0 1085 30" />
+              <path d="M 1085 690 A 10 10 0 0 0 1075 700" />
+              <path d="M 45 700 A 10 10 0 0 0 35 690" />
+            </g>
+            <g fill={W}>
+              <circle cx="560" cy="360" r="4" />
+              <circle cx="145" cy="360" r="3.5" />
+              <circle cx="975" cy="360" r="3.5" />
+            </g>
+            <!-- goals: net + frame, outside each goal line -->
+            <g>
+              <rect x="9" y="316" width="26" height="88" fill="url(#goal-net)" />
+              <rect x="9" y="316" width="26" height="88" fill="rgba(0,0,0,.18)" />
+              <path d="M35 316 H9 V404 H35" fill="none" stroke={W} stroke-width="4.5" stroke-linejoin="round" />
+              <rect x="1085" y="316" width="26" height="88" fill="url(#goal-net)" />
+              <rect x="1085" y="316" width="26" height="88" fill="rgba(0,0,0,.18)" />
+              <path d="M1085 316 H1111 V404 H1085" fill="none" stroke={W} stroke-width="4.5" stroke-linejoin="round" />
+            </g>
+            <!-- corner flags -->
+            <g stroke={W} stroke-width="1.6">
+              <line x1="35" y1="20" x2="35" y2="6" /><line x1="1085" y1="20" x2="1085" y2="6" />
+            </g>
+            <g fill="#ffd447">
+              <path d="M35 6 l9 3.5 l-9 3.5 z" /><path d="M1085 6 l-9 3.5 l9 3.5 z" />
+            </g>
+          </g>
+        </svg>
+        <!-- portrait art (phones): the same field rotated -->
+        <svg class="s__art s__art--v" viewBox="0 0 720 1120" preserveAspectRatio="none" aria-hidden="true">
+          <g transform="translate(720 0) rotate(90)">
+            <rect width="1120" height="720" fill="#0b6a2e" />
+            {Array.from({ length: 14 }, (_, i) => (
+              <rect x={35 + i * 75} y="20" width="75" height="680" fill={i % 2 ? '#0d7432' : '#11823a'} />
+            ))}
+            <g fill="none" stroke={W} stroke-width="2.4">
+              <rect x="35" y="20" width="1050" height="680" />
+              <line x1="560" y1="20" x2="560" y2="700" />
+              <circle cx="560" cy="360" r="91.5" />
+              <rect x="35" y="158.5" width="165" height="403" />
+              <rect x="35" y="268.5" width="55" height="183" />
+              <path d="M 200 287 A 91.5 91.5 0 0 1 200 433" />
+              <rect x="920" y="158.5" width="165" height="403" />
+              <rect x="1030" y="268.5" width="55" height="183" />
+              <path d="M 920 287 A 91.5 91.5 0 0 0 920 433" />
+            </g>
+            <g fill={W}><circle cx="560" cy="360" r="4" /></g>
+            <rect x="9" y="316" width="26" height="88" fill="url(#goal-net)" />
+            <path d="M35 316 H9 V404 H35" fill="none" stroke={W} stroke-width="4.5" />
+            <rect x="1085" y="316" width="26" height="88" fill="url(#goal-net)" />
+            <path d="M1085 316 H1111 V404 H1085" fill="none" stroke={W} stroke-width="4.5" />
+          </g>
+        </svg>
+
+        <div class="s__players js-players">
+          {
+            starters.map(({ team, pl, pos, chest: c, skin, info: d }, i) => (
+              <AFlip
+                class={`s__pl js-player js-scout ${kitClass(team, pl)}`}
+                style={`--x:${pos.x}%;--y:${pos.y}%;--vx:${pos.vx}%;--vy:${pos.vy}%;--skin:${skin};--d:${-((i * 0.37) % 2.4).toFixed(2)}s`}
+                data-name={d.name}
+                data-exp={d.exp}
+                data-note={d.note}
+                data-meta={d.meta}
+                aria-label={`${d.name} — ${d.meta}, ${d.exp}. Press to flip the jersey.`}
+              >
+                  <svg slot="front" class="s__pl__svg" viewBox="0 0 60 96" aria-hidden="true">
+                    <use href="#pl-body" />
+                    <text
+                      x="30"
+                      y="45"
+                      text-anchor="middle"
+                      class="s__chest"
+                      font-size={c.fs}
+                      textLength={c.fit ? 34 : undefined}
+                      lengthAdjust={c.fit ? 'spacingAndGlyphs' : undefined}
+                    >
+                      {c.label}
+                    </text>
+                    <text x="20.5" y="67.4" text-anchor="middle" class="s__num" font-size="7">{pl.n}</text>
+                  </svg>
+                  <svg slot="back" class="s__pl__svg" viewBox="0 0 60 96" aria-hidden="true">
+                    <use href="#pl-back" />
+                    <text
+                      x="30"
+                      y="35"
+                      text-anchor="middle"
+                      class="s__num"
+                      font-size={backName(pl.t).fs}
+                      textLength={backName(pl.t).fit ? 34 : undefined}
+                      lengthAdjust={backName(pl.t).fit ? 'spacingAndGlyphs' : undefined}
+                    >
+                      {backName(pl.t).label}
+                    </text>
+                    <text x="30" y="54" text-anchor="middle" class="s__num" font-size="18">{pl.n}</text>
+                  </svg>
+                <span class="s__pl__plate">{d.name}</span>
+              </AFlip>
+            ))
+          }
+          <div class="s__ball js-ball" aria-hidden="true">
+            <svg viewBox="0 0 20 20">
+              <circle cx="10" cy="10" r="9" fill="#fff" stroke="#1a1a1a" stroke-width="1.2" />
+              <path d="M10 6.2 L13.4 8.6 L12.1 12.6 H7.9 L6.6 8.6 Z" fill="#1a1a1a" />
+              <path d="M10 6.2 V1.3 M13.4 8.6 L18 7 M12.1 12.6 L15 16.6 M7.9 12.6 L5 16.6 M6.6 8.6 L2 7" stroke="#1a1a1a" stroke-width="1" />
+            </svg>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="s__tip js-tip" aria-hidden="true"></div>
+
+  <!-- ============ THE CAPTAIN'S LOCKER ROOM ============ -->
+  <div class="s__locker" id="captains">
+    <div class="s__locker__head">
+      <span class="s__locker__k">/// The captain's locker room · tap a captain to flip the jersey</span>
+      <h3 class="s__locker__title">The Champions League<span class="u-sr-only"> — </span> <em>The elite tech captains</em></h3>
+      <p class="s__locker__sub">10 clubs. 10 captains. 10 technologies. One engineering mindset.</p>
+    </div>
+
+    <div class="s__locker__scroll js-locker">
+      <div class="s__locker__row">
+        {
+          [capsLeft, null, capsRight].map((group) =>
+            group === null ? (
+              <div class="s__locker__trophy js-trophy">
+                <ATrophy />
+              </div>
+            ) : (
+              group.map(({ c, num, front, back, info: d }) => (
+                <AFlip
+                  class="s__cap js-scout"
+                  data-name={d.name}
+                  data-exp={d.exp}
+                  data-note={d.note}
+                  data-meta={d.meta}
+                  aria-label={`Captain ${num}, ${c.club.name}, illustrated after ${c.club.captain}. Technology: ${d.name}. Press to flip the jersey.`}
+                  style={`--c1:${c.kit.c1};--c2:${c.kit.c2};--trim:${c.kit.trim}`}
+                >
+                  <span slot="front" class="s__cap__card">
+                    <svg class="s__cap__art" viewBox="0 0 120 160" aria-hidden="true" set:html={front} />
+                    <span class="s__cap__foot">
+                      <b>{num}</b>
+                      <span>{c.club.name}</span>
+                      <i>Capt. {c.club.known}</i>
+                    </span>
+                  </span>
+                  <span slot="back" class="s__cap__card is-back">
+                    <svg class="s__cap__art" viewBox="0 0 120 160" aria-hidden="true" set:html={back} />
+                    <span class="s__cap__foot">
+                      <b>{d.name}</b>
+                      <span>{d.note}</span>
+                    </span>
+                  </span>
+                </AFlip>
+              ))
+            ),
+          )
+        }
+      </div>
+    </div>
+
+    <p class="s__locker__legal">
+      Fan tribute. Stylised illustrations of each club's 2026–27 captain in home-kit colours; crests
+      are simple monograms and the trophy is an original drawing. Not affiliated with or endorsed by
+      UEFA, any club, player or sponsor.
+    </p>
+  </div>
+
+  <div class="s__note js-note">
+    <span class="s__note__k">/// The manager's tactical brief</span>
+    <h3 class="s__note__h">Built to control the game. <em>Engineered to ship.</em></h3>
+    <p class="s__note__p">
+      A Python-powered defensive line with Django, FastAPI, PostgreSQL and Redis. Docker, AWS and
+      Nginx command the midfield, while React, Next.js and TypeScript drive the attack. LangChain and
+      Groq bring the AI finishing touch.
+    </p>
+    <div class="s__note__plan">
+      <span class="s__note__plan__k">The game plan</span>
+      <dl class="s__note__stats">
+        <div><dt>{String(starterCount).padStart(2, '0')}</dt><dd>Starting players</dd></div>
+        <div><dt>{String(subCount).padStart(2, '0')}</dt><dd>Substitutes</dd></div>
+        <div><dt>01</dt><dd>Mission: ship it</dd></div>
+      </dl>
+    </div>
+  </div>
+
+</section>
+
+<script>
+  import { gsap } from 'gsap'
+  import { bindFlips } from '../utils/flip'
+
+  const section = document.querySelector('.s-pitch') as HTMLElement
+  if (section) {
+    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    const layer = section.querySelector('.js-players') as HTMLElement
+    const ball = section.querySelector('.js-ball') as HTMLElement
+    const players = Array.from(section.querySelectorAll('.js-player')) as HTMLElement[]
+    const scouts = Array.from(section.querySelectorAll('.js-scout')) as HTMLElement[]
+    const readout = section.querySelector('.js-readout') as HTMLElement
+    const tip = section.querySelector('.js-tip') as HTMLElement
+    let live = false
+
+    /* ---------- ball: occasional passes that touch all 18 starters ---------- */
+    // indices: 0–8 home (GK, DEF×3, MID×3, ST×2), 9–17 away
+    const order = [0, 2, 5, 7, 11, 14, 16, 17, 12, 10, 9, 13, 15, 1, 3, 4, 6, 8]
+    let tl: gsap.core.Timeline | null = null
+
+    const feet = (el: HTMLElement) => {
+      const svg = el.querySelector('svg') as SVGElement
+      const l = layer.getBoundingClientRect()
+      const r = svg.getBoundingClientRect()
+      // just in front of the boots, toward the opponent's goal
+      const dir = el.classList.contains('is-home') ? 1 : -1
+      const vertical = layer.clientHeight > layer.clientWidth
+      return {
+        x: r.left - l.left + r.width / 2 + (vertical ? 0 : dir * r.width * 0.42),
+        y: r.top - l.top + r.height * (vertical ? 0.92 + dir * 0.06 : 0.9),
+      }
+    }
+
+    const centre = () => ({ x: layer.clientWidth / 2, y: layer.clientHeight / 2 })
+
+    const build = () => {
+      if (tl) tl.kill()
+      const c = centre()
+      gsap.set(ball, { x: c.x, y: c.y })
+      if (reduce) return
+      tl = gsap.timeline({ repeat: -1, paused: !live })
+      order.forEach((idx) => {
+        const el = players[idx]
+        if (!el) return
+        const p = feet(el)
+        tl!
+          .to(ball, { x: p.x, y: p.y, rotation: '+=240', duration: 0.75, ease: 'power2.inOut' })
+          .add(() => {
+            el.classList.add('is-touch')
+            setTimeout(() => el.classList.remove('is-touch'), 650)
+          })
+          .to({}, { duration: 1.1 })
+      })
+    }
+
+    section.addEventListener('intersect', (e: any) => {
+      live = !!e.detail.isIntersecting
+      section.classList.toggle('is-live', live)
+      if (tl) live ? tl.play() : tl.pause()
+    })
+
+    let rt: any = null
+    window.addEventListener('resize', () => {
+      clearTimeout(rt)
+      rt = setTimeout(build, 250)
+    })
+    if (document.fonts?.ready) document.fonts.ready.then(build)
+    else build()
+
+    /* ---------- scouting: tooltip on hover/focus, panel on click ---------- */
+    const html = (el: HTMLElement) => {
+      const d = el.dataset
+      return (
+        `<span class="s__tip__meta">${d.meta}</span>` +
+        `<span class="s__tip__name">${d.name}</span>` +
+        `<span class="s__tip__exp">${d.exp}</span>` +
+        (d.note ? `<span class="s__tip__note">${d.note}</span>` : '')
+      )
+    }
+
+    let tipTimer: any = null
+    const showTip = (el: HTMLElement, sticky = false) => {
+      const r = (el.querySelector('svg') || el).getBoundingClientRect()
+      tip.innerHTML = html(el)
+      const x = Math.max(90, Math.min(window.innerWidth - 90, r.left + r.width / 2))
+      tip.style.left = x + 'px'
+      tip.style.top = r.top + 'px'
+      tip.classList.add('is-on')
+      clearTimeout(tipTimer)
+      if (sticky) tipTimer = setTimeout(hideTip, 2800)
+    }
+    const hideTip = () => tip.classList.remove('is-on')
+    window.addEventListener('scroll', hideTip, { passive: true })
+
+    const select = (el: HTMLElement) => {
+      const d = el.dataset
+      scouts.forEach((o) => o.classList.toggle('is-selected', o === el))
+      readout.innerHTML =
+        `<span class="s__readout__name">${d.name}</span>` +
+        `<span class="s__readout__exp">${d.exp}</span>` +
+        `<span class="s__readout__meta">${d.meta}</span>` +
+        (d.note ? `<span class="s__readout__note">${d.note}</span>` : '')
+      readout.classList.add('is-filled')
+    }
+
+    scouts.forEach((el) => {
+      el.addEventListener('mouseenter', () => showTip(el))
+      el.addEventListener('mouseleave', hideTip)
+      el.addEventListener('focus', () => showTip(el))
+      el.addEventListener('blur', hideTip)
+      el.addEventListener('click', () => {
+        select(el)
+        showTip(el, true)
+      })
+    })
+
+    /* ---------- reversible jerseys: starters, subs and captains (shared <AFlip>) ---------- */
+    bindFlips(section)
+
+    /* ---------- captain row: when it scrolls sideways (tablet/phone), open on the trophy ---------- */
+    const locker = section.querySelector('.js-locker') as HTMLElement
+    const trophy = section.querySelector('.js-trophy') as HTMLElement
+    const centreTrophy = () => {
+      if (!locker || !trophy || locker.scrollWidth <= locker.clientWidth + 2) return
+      locker.scrollLeft = trophy.offsetLeft + trophy.offsetWidth / 2 - locker.clientWidth / 2
+    }
+    centreTrophy()
+    let ct: any = null
+    window.addEventListener('resize', () => {
+      clearTimeout(ct)
+      ct = setTimeout(centreTrophy, 300)
+    })
+
+    /* ---------- gentle parallax tilt (pointer devices only) ---------- */
+    const field = section.querySelector('.js-field') as HTMLElement
+    if (!reduce && window.matchMedia('(hover: hover)').matches) {
+      field.addEventListener('mousemove', (e) => {
+        const r = field.getBoundingClientRect()
+        const rx = (e.clientY - r.top) / r.height - 0.5
+        const ry = (e.clientX - r.left) / r.width - 0.5
+        gsap.to(field, { rotateX: -rx * 3, rotateY: ry * 3, duration: 0.6, ease: 'power2.out' })
+      })
+      field.addEventListener('mouseleave', () => {
+        gsap.to(field, { rotateX: 0, rotateY: 0, duration: 0.8, ease: 'power2.out' })
+      })
+    }
+
+    /* ---------- manager's note entrance ---------- */
+    const note = section.querySelector('.js-note') as HTMLElement
+    if ('IntersectionObserver' in window) {
+      const io = new IntersectionObserver(
+        (entries) => {
+          if (entries.some((en) => en.isIntersecting)) {
+            note.classList.add('is-in')
+            io.disconnect()
+          }
+        },
+        { threshold: 0.25 },
+      )
+      io.observe(note)
+    } else note.classList.add('is-in')
+
+    /* ---------- pink-field snow, confined to this section, paused off-screen ---------- */
+    const canvas = section.querySelector('.js-pitch-snow') as HTMLCanvasElement
+    const ctx = canvas.getContext('2d')!
+    let w = 0
+    let h = 0
+    let flakes: any[] = []
+    let t = 0
+    let raf = 0
+    // The canvas is only viewport-sized and rides along with the scroll (a composited
+    // transform), instead of a full-section bitmap (~1440×2900) cleared every frame.
+    let top = 0
+    let sh = 0
+    const resize = () => {
+      top = section.getBoundingClientRect().top + window.scrollY
+      sh = section.clientHeight
+      w = canvas.width = section.clientWidth
+      h = canvas.height = Math.min(window.innerHeight, sh)
+      const count = Math.min(70, Math.floor(w / 22))
+      flakes = []
+      for (let i = 0; i < count; i++) {
+        flakes.push({
+          x: Math.random() * w,
+          y: Math.random() * h,
+          r: Math.random() * 2.2 + 0.6,
+          s: Math.random() * 0.7 + 0.3,
+          d: Math.random() * 6.28,
+          sway: Math.random() * 0.6 + 0.2,
+          o: Math.random() * 0.4 + 0.45,
+        })
+      }
+    }
+    const draw = () => {
+      raf = 0
+      const off = Math.max(0, Math.min(sh - h, window.scrollY - top))
+      canvas.style.transform = `translate3d(0, ${off}px, 0)`
+      ctx.clearRect(0, 0, w, h)
+      t += 0.008
+      for (const f of flakes) {
+        ctx.beginPath()
+        ctx.fillStyle = `rgba(255,246,242,${f.o})`
+        ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2)
+        ctx.fill()
+        f.y += f.s * 1.2
+        f.x += Math.sin(t + f.d) * f.sway
+        if (f.y > h + 6) {
+          f.y = -6
+          f.x = Math.random() * w
+        }
+      }
+      if (live && !reduce) raf = requestAnimationFrame(draw)
+    }
+    resize()
+    draw()
+    section.addEventListener('intersect', () => {
+      // re-measure on entry: the section's page offset shifts as fonts/images settle above it
+      if (live) resize()
+      if (live && !raf && !reduce) raf = requestAnimationFrame(draw)
+    })
+    window.addEventListener('resize', () => setTimeout(resize, 250))
+  }
+</script>
+
+<style lang="scss">
+  .s-pitch {
+    position: relative;
+    z-index: 2;
+
+    padding: 7rem 1.5rem 8rem;
+
+    background: color(primary);
+    color: color(secondary);
+
+    overflow: hidden;
+
+    @include mq(phone) {
+      padding: 4rem 1rem 5rem;
+    }
+
+    &:before {
+      position: absolute;
+      top: 0;
+      left: 0;
+      z-index: 2;
+
+      width: 100%;
+      height: 1px;
+
+      background: color(secondary);
+
+      content: '';
+    }
+
+    .s__defs {
+      position: absolute;
+      width: 0;
+      height: 0;
+      overflow: hidden;
+    }
+
+    .s__snow {
+      position: absolute;
+      top: 0;
+      left: 0;
+      z-index: 6;
+
+      width: 100%;
+
+      pointer-events: none;
+      will-change: transform;
+    }
+
+    /* ---------------- head ---------------- */
+    .s__head {
+      position: relative;
+      z-index: 3;
+
+      max-width: 64rem;
+      margin: 0 auto 2.5rem;
+
+      text-align: center;
+    }
+
+    .s__tag {
+      margin-bottom: 1.25rem;
+
+      font: 700 0.8125rem / 1.3 font-family(fraktion);
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+    }
+
+    .s__title {
+      margin: 0;
+
+      font: 700 min(13vw, 11rem) / 0.9 font-family(bigger);
+      letter-spacing: -0.01em;
+      text-transform: uppercase;
+    }
+
+    /* score-board team identity */
+    .s__score {
+      display: grid;
+      grid-template-columns: 1fr auto 1fr;
+      align-items: center;
+      gap: 1.5rem;
+
+      margin: 2rem auto 0;
+      padding: 1rem 1.5rem;
+
+      background: color(secondary);
+      border-radius: 0.6rem;
+      color: #fff6f2;
+
+      @include mq(phone) {
+        gap: 0.6rem;
+        padding: 0.85rem 0.75rem;
+      }
+
+      &__team {
+        display: grid;
+        grid-template-columns: auto 1fr;
+        grid-template-rows: auto auto;
+        column-gap: 0.85rem;
+        align-items: center;
+
+        text-align: left;
+
+        &.is-away {
+          grid-template-columns: 1fr auto;
+          text-align: right;
+
+          .s__crest {
+            grid-column: 2;
+          }
+
+          .s__score__name,
+          .s__score__side {
+            grid-column: 1;
+            grid-row: auto;
+          }
+
+          .s__score__name {
+            grid-row: 1;
+          }
+        }
+
+        @include mq(phone) {
+          grid-template-columns: 1fr !important;
+          justify-items: center;
+          row-gap: 0.35rem;
+          text-align: center !important;
+
+          .s__crest,
+          .s__score__name,
+          .s__score__side {
+            grid-column: 1 !important;
+            grid-row: auto !important;
+          }
+        }
+      }
+
+      &__name {
+        font: 700 1.6rem / 1 font-family(bigger);
+        letter-spacing: 0.02em;
+        text-transform: uppercase;
+
+        @include mq(phone) {
+          font-size: 1.05rem;
+        }
+      }
+
+      &__side {
+        font: 400 0.68rem / 1 font-family(fraktion);
+        letter-spacing: 0.22em;
+        text-transform: uppercase;
+        opacity: 0.65;
+      }
+
+      &__mid {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 0.35rem;
+      }
+
+      &__board {
+        display: flex;
+        align-items: center;
+        gap: 0.6rem;
+
+        font: 700 2.6rem / 1 font-family(bigger);
+
+        b {
+          font-weight: 700;
+        }
+
+        i {
+          font-style: normal;
+          opacity: 0.55;
+        }
+
+        @include mq(phone) {
+          gap: 0.35rem;
+          font-size: 1.7rem;
+        }
+      }
+
+      &__sub {
+        font: 400 0.62rem / 1 font-family(fraktion);
+        letter-spacing: 0.2em;
+        text-transform: uppercase;
+        opacity: 0.65;
+
+        @include mq(phone) {
+          font-size: 0.5rem;
+          letter-spacing: 0.12em;
+        }
+      }
+    }
+
+    .s__crest {
+      grid-row: 1 / span 2;
+
+      width: 2.6rem;
+      height: auto;
+
+      @include mq(phone) {
+        width: 2rem;
+      }
+
+      &__txt {
+        font: 700 15px / 1 font-family(bigger);
+      }
+    }
+
+    .s__readout {
+      @include flex(row, center, center);
+
+      flex-wrap: wrap;
+      gap: 0.5rem 1.1rem;
+      min-height: 3.5rem;
+      margin: 1.25rem auto 0;
+      padding: 0.85rem 1.5rem;
+
+      border: 1.5px solid color(secondary);
+      border-radius: 999rem;
+
+      @include mq(phone) {
+        border-radius: 1.25rem;
+      }
+
+      &__hint {
+        font: 200 1.0625rem / 1.4 font-family(editorial);
+      }
+    }
+
+    /* readout + tooltip content is injected via JS → :global */
+    :global(.s__readout__name) {
+      color: color(secondary);
+      font: 700 1.5rem / 1 font-family(bigger);
+      text-transform: uppercase;
+    }
+
+    :global(.s__readout__exp) {
+      padding: 0.3rem 0.8rem;
+      background: color(secondary);
+      color: color(primary);
+      font: 700 0.875rem / 1 font-family(fraktion);
+      letter-spacing: 0.05em;
+    }
+
+    :global(.s__readout__meta) {
+      font: 700 0.72rem / 1 font-family(fraktion);
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+    }
+
+    :global(.s__readout__note) {
+      color: color(secondary);
+      font: 200 1.0625rem / 1.4 font-family(editorial);
+      font-style: italic;
+    }
+
+    .s__tip {
+      position: fixed;
+      z-index: 80;
+
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 0.2rem;
+
+      padding: 0.6rem 1rem 0.65rem;
+
+      background: rgba(18, 4, 6, 0.94);
+      border: 1px solid rgba(255, 246, 242, 0.35);
+      border-radius: 0.5rem;
+      box-shadow: 0 0.8rem 2rem rgba(0, 0, 0, 0.35);
+
+      transform: translate(-50%, calc(-100% - 0.7rem)) scale(0.94);
+      transform-origin: 50% 100%;
+      opacity: 0;
+      pointer-events: none;
+      white-space: nowrap;
+
+      transition: opacity 0.2s ease, transform 0.25s ease(out-quint);
+
+      &.is-on {
+        opacity: 1;
+        transform: translate(-50%, calc(-100% - 0.7rem)) scale(1);
+      }
+
+      &:after {
+        position: absolute;
+        bottom: -5px;
+        left: 50%;
+
+        width: 9px;
+        height: 9px;
+
+        background: rgba(18, 4, 6, 0.94);
+        border-right: 1px solid rgba(255, 246, 242, 0.35);
+        border-bottom: 1px solid rgba(255, 246, 242, 0.35);
+        transform: translateX(-50%) rotate(45deg);
+
+        content: '';
+      }
+    }
+
+    :global(.s__tip__meta) {
+      color: rgba(255, 246, 242, 0.6);
+      font: 400 0.6rem / 1 font-family(fraktion);
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+    }
+
+    :global(.s__tip__name) {
+      color: #fff6f2;
+      font: 700 1.15rem / 1 font-family(bigger);
+      letter-spacing: 0.02em;
+      text-transform: uppercase;
+    }
+
+    :global(.s__tip__exp) {
+      color: #ffd447;
+      font: 700 0.7rem / 1 font-family(fraktion);
+      letter-spacing: 0.08em;
+    }
+
+    :global(.s__tip__note) {
+      color: rgba(255, 246, 242, 0.72);
+      font: 400 0.78rem / 1.2 font-family(editorial);
+      font-style: italic;
+    }
+
+    /* ---------------- kits ---------------- */
+    .is-home {
+      --shirt: #f7f4ec;
+      --seam: #d9d2c2;
+      --trim: #c9a227;
+      --shorts: #1b2340;
+      --sock: #f7f4ec;
+      --boot: #111;
+      --glove: var(--skin);
+      --hair: #2a1a12;
+      --ink: #1b2340;
+      --glow: rgba(255, 212, 71, 0.95);
+    }
+
+    .is-away {
+      --shirt: url(#kit-stripes);
+      --seam: #0f2a5c;
+      --trim: #ffd447;
+      --shorts: #13204a;
+      --sock: #13204a;
+      --boot: #111;
+      --glove: var(--skin);
+      --hair: #1a1210;
+      --ink: #ffd447;
+      --glow: rgba(90, 160, 255, 0.95);
+    }
+
+    .is-home.is-gk {
+      --shirt: #2b2d33;
+      --seam: #15161a;
+      --trim: #b8f34a;
+      --shorts: #2b2d33;
+      --sock: #2b2d33;
+      --glove: #b8f34a;
+      --ink: #b8f34a;
+    }
+
+    .is-away.is-gk {
+      --shirt: #ff8a1f;
+      --seam: #c45f05;
+      --trim: #13204a;
+      --shorts: #13204a;
+      --sock: #ff8a1f;
+      --glove: #13204a;
+      --ink: #13204a;
+    }
+
+    .s__chest,
+    .s__num {
+      fill: var(--ink);
+      font-family: font-family(bigger);
+      font-weight: 700;
+      letter-spacing: 0.02em;
+    }
+
+    .is-away:not(.is-gk) .s__chest,
+    .is-away:not(.is-gk) .s__num {
+      paint-order: stroke;
+      stroke: #0c1633;
+      stroke-width: 1.6px;
+      stroke-linejoin: round;
+    }
+
+    /* ---------------- arena: dugout | pitch | dugout ---------------- */
+    .s__arena {
+      position: relative;
+      z-index: 1;
+
+      display: grid;
+      grid-template-columns: minmax(10rem, 12.5rem) minmax(0, 1fr) minmax(10rem, 12.5rem);
+      grid-template-areas: 'home field away';
+      align-items: center;
+      gap: 1.25rem;
+
+      max-width: 100rem;
+      margin: 0 auto;
+
+      @include mq(tablet) {
+        grid-template-columns: 1fr 1fr;
+        grid-template-areas:
+          'field field'
+          'home away';
+        gap: 1.25rem 1rem;
+      }
+
+      @include mq(phone) {
+        grid-template-columns: 1fr;
+        grid-template-areas:
+          'field'
+          'home'
+          'away';
+      }
+    }
+
+    .s__field-wrap {
+      grid-area: field;
+      position: relative;
+
+      perspective: 1400px;
+    }
+
+    .s__field {
+      position: relative;
+
+      width: 100%;
+      aspect-ratio: 1120 / 720;
+
+      border: 2px solid color(secondary);
+      border-radius: 0.35rem;
+      overflow: hidden;
+
+      container-type: inline-size;
+      transform-style: preserve-3d;
+
+      box-shadow: 0 2.5rem 5rem rgba(20, 0, 0, 0.35);
+
+      @include mq(phone) {
+        aspect-ratio: 720 / 1120;
+        max-width: 30rem;
+        margin: 0 auto;
+      }
+    }
+
+    .s__art {
+      position: absolute;
+      inset: 0;
+
+      width: 100%;
+      height: 100%;
+
+      &--v {
+        display: none;
+      }
+
+      @include mq(phone) {
+        &--h {
+          display: none;
+        }
+
+        &--v {
+          display: block;
+        }
+      }
+    }
+
+    .s__players {
+      position: absolute;
+      inset: 0;
+    }
+
+    /* ---------------- starters ---------------- */
+    .s__pl {
+      --h: clamp(3rem, 9.4cqw, 6.75rem);
+
+      position: absolute;
+      left: var(--x);
+      top: var(--y);
+      z-index: 2;
+
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+
+      padding: 0;
+
+      appearance: none;
+      background: none;
+      border: 0;
+      border-radius: 0.4rem;
+      cursor: pointer;
+
+      transform: translate3d(-50%, -50%, 0);
+
+      @include mq(phone) {
+        --h: clamp(2.5rem, 12.8cqw, 3.8rem);
+
+        left: var(--vx);
+        top: var(--vy);
+      }
+
+      &:focus-visible {
+        outline: 2px solid #fff6f2;
+        outline-offset: 2px;
+      }
+
+      // idle breathing on the flipping part — uses the `translate` property so it
+      // composes with AFlip's rotateY instead of fighting over `transform`
+      :global(.a-flip__inner) {
+        animation: s-pitch-bob 2.4s ease-in-out var(--d) infinite alternate;
+        animation-play-state: paused;
+      }
+
+      &__svg {
+        display: block;
+        width: calc(var(--h) * 0.625);
+        height: var(--h);
+        overflow: visible;
+
+        transition: transform 0.35s ease(out-quint), filter 0.3s ease;
+        transform-origin: 50% 92%;
+      }
+
+      &__plate {
+        display: block;
+
+        margin-top: 0.05rem;
+        padding: 0.14rem 0.35rem;
+
+        background: rgba(10, 12, 20, 0.82);
+        border-radius: 0.2rem;
+
+        color: #fff6f2;
+        font: 700 0.56rem / 1 font-family(fraktion);
+        letter-spacing: 0.03em;
+        text-transform: uppercase;
+        white-space: nowrap;
+
+        @include mq(phone) {
+          font-size: 0.5rem;
+          padding: 0.12rem 0.28rem;
+        }
+      }
+
+      &:hover,
+      &:focus-visible,
+      &.is-selected {
+        z-index: 4;
+
+        .s__pl__svg {
+          transform: scale(1.12);
+          filter: drop-shadow(0 0 0.35rem var(--glow));
+        }
+      }
+
+      &.is-selected .s__pl__svg {
+        filter: drop-shadow(0 0 1px #fff) drop-shadow(0 0 1px #fff) drop-shadow(0 0 0.7rem var(--glow));
+      }
+
+      &.is-selected .s__pl__plate {
+        background: color(secondary);
+      }
+
+      &.is-touch .s__pl__svg {
+        transform: scale(1.06);
+      }
+    }
+
+    &.is-live .s__pl :global(.a-flip__inner) {
+      animation-play-state: running;
+    }
+
+    @keyframes s-pitch-bob {
+      from {
+        translate: 0 0;
+      }
+
+      to {
+        translate: 0 -2.5px;
+      }
+    }
+
+    .s__ball {
+      position: absolute;
+      top: 0;
+      left: 0;
+      z-index: 3;
+
+      width: clamp(0.85rem, 1.5cqw, 1.3rem);
+      height: clamp(0.85rem, 1.5cqw, 1.3rem);
+      margin: calc(clamp(0.85rem, 1.5cqw, 1.3rem) / -2) 0 0 calc(clamp(0.85rem, 1.5cqw, 1.3rem) / -2);
+
+      filter: drop-shadow(0 0.25rem 0.3rem rgba(0, 0, 0, 0.45));
+      will-change: transform;
+      pointer-events: none;
+
+      svg {
+        display: block;
+        width: 100%;
+        height: 100%;
+      }
+    }
+
+    /* ---------------- dugouts ---------------- */
+    .s__dugout {
+      position: relative;
+      z-index: 2;
+
+      padding: 1.15rem 0.85rem 0.9rem;
+
+      background: color(secondary);
+      border-radius: 0.6rem;
+      color: #fff6f2;
+
+      overflow: hidden;
+
+      // team-colour bar along the top edge
+      &:before {
+        position: absolute;
+        top: 0;
+        left: 0;
+        right: 0;
+
+        height: 4px;
+
+        content: '';
+      }
+
+      &.is-home {
+        grid-area: home;
+
+        &:before {
+          background: #c9a227;
+        }
+      }
+
+      &.is-away {
+        grid-area: away;
+
+        &:before {
+          background: repeating-linear-gradient(90deg, #1f4fa6 0 10px, #a8123f 10px 20px);
+        }
+      }
+
+      &__head {
+        display: flex;
+        flex-direction: column;
+        gap: 0.3rem;
+
+        margin-bottom: 0.75rem;
+        padding-bottom: 0.65rem;
+
+        border-bottom: 1px solid rgba(255, 246, 242, 0.15);
+      }
+
+      &__k {
+        font: 400 0.6rem / 1 font-family(fraktion);
+        letter-spacing: 0.2em;
+        text-transform: uppercase;
+        opacity: 0.6;
+      }
+
+      &__name {
+        font: 700 1.2rem / 1 font-family(bigger);
+        letter-spacing: 0.02em;
+        text-transform: uppercase;
+      }
+
+      &__list {
+        display: flex;
+        flex-direction: column;
+        gap: 0.2rem;
+
+        margin: 0;
+        padding: 0;
+
+        list-style: none;
+      }
+    }
+
+    .s__sub {
+      display: flex;
+      align-items: center;
+      gap: 0.6rem;
+
+      width: 100%;
+      padding: 0.3rem 0.4rem;
+
+      appearance: none;
+      background: none;
+      border: 0;
+      border-radius: 0.4rem;
+      cursor: pointer;
+
+      color: inherit;
+      text-align: left;
+
+      transition: background 0.25s ease;
+
+      &__svg {
+        flex: 0 0 auto;
+        width: 1.9rem;
+        height: 3.05rem;
+        overflow: visible;
+
+        transition: transform 0.35s ease(out-quint), filter 0.3s ease;
+        transform-origin: 50% 92%;
+      }
+
+      &__txt {
+        display: flex;
+        flex-direction: column;
+        gap: 0.25rem;
+        min-width: 0;
+      }
+
+      &__name {
+        font: 700 0.74rem / 1.1 font-family(fraktion);
+        letter-spacing: 0.04em;
+        text-transform: uppercase;
+
+        em {
+          margin-right: 0.35rem;
+          font-style: normal;
+          opacity: 0.55;
+        }
+      }
+
+      &__role {
+        font: 400 0.78rem / 1.15 font-family(editorial);
+        font-style: italic;
+        opacity: 0.7;
+      }
+
+      &:hover,
+      &:focus-visible,
+      &.is-selected {
+        background: rgba(255, 246, 242, 0.08);
+
+        .s__sub__svg {
+          transform: scale(1.1);
+          filter: drop-shadow(0 0 0.3rem var(--glow));
+        }
+      }
+
+      &:focus-visible {
+        outline: 2px solid #fff6f2;
+        outline-offset: 1px;
+      }
+
+      &.is-selected {
+        background: rgba(255, 246, 242, 0.14);
+      }
+    }
+
+    /* ---------------- manager's tactical brief ---------------- */
+    .s__note {
+      position: relative;
+      z-index: 3;
+
+      max-width: 58rem;
+      margin: 5.5rem auto 0;
+
+      text-align: center;
+      color: color(secondary);
+
+      @include mq(phone) {
+        margin-top: 3.5rem;
+      }
+
+      > * {
+        opacity: 0;
+        transform: translate3d(0, 1.25rem, 0);
+        transition: opacity 0.9s ease, transform 1.1s ease(out-quint);
+      }
+
+      &.is-in > * {
+        opacity: 1;
+        transform: none;
+      }
+
+      &.is-in > :nth-child(2) {
+        transition-delay: 0.1s;
+      }
+
+      &.is-in > :nth-child(3) {
+        transition-delay: 0.22s;
+      }
+
+      &.is-in > :nth-child(4) {
+        transition-delay: 0.34s;
+      }
+
+      &__k {
+        display: block;
+        margin-bottom: 1.4rem;
+
+        font: 700 0.75rem / 1 font-family(fraktion);
+        letter-spacing: 0.24em;
+        text-transform: uppercase;
+      }
+
+      &__h {
+        margin: 0 auto;
+        max-width: 15em;
+
+        font: 200 clamp(2.2rem, 5vw, 4.4rem) / 1.02 font-family(editorial);
+        letter-spacing: -0.03em;
+
+        em {
+          display: block;
+          font-style: italic;
+          font-weight: 400;
+        }
+      }
+
+      &__p {
+        max-width: 38rem;
+        margin: 1.75rem auto 0;
+
+        font: 200 1.25rem / 1.6 font-family(editorial);
+
+        @include mq(phone) {
+          font-size: 1.08rem;
+        }
+      }
+
+      &__plan {
+        margin-top: 2.75rem;
+        padding-top: 1.5rem;
+
+        border-top: 1px solid color(secondary);
+
+        &__k {
+          display: block;
+          margin-bottom: 1.25rem;
+
+          font: 700 0.68rem / 1 font-family(fraktion);
+          letter-spacing: 0.24em;
+          text-transform: uppercase;
+          opacity: 0.75;
+        }
+      }
+
+      &__stats {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 1rem;
+
+        margin: 0;
+
+        div {
+          display: flex;
+          flex-direction: column;
+          align-items: center;
+          gap: 0.5rem;
+        }
+
+        dt {
+          font: 700 clamp(3rem, 7vw, 5.5rem) / 0.85 font-family(bigger);
+        }
+
+        dd {
+          margin: 0;
+
+          font: 700 0.7rem / 1.2 font-family(fraktion);
+          letter-spacing: 0.16em;
+          text-transform: uppercase;
+
+          @include mq(phone) {
+            font-size: 0.56rem;
+            letter-spacing: 0.08em;
+          }
+        }
+      }
+    }
+
+    /* ---------------- captain's locker room ---------------- */
+    .s__locker {
+      position: relative;
+      z-index: 3;
+
+      max-width: 100rem;
+      margin: 7rem auto 0;
+
+      @include mq(phone) {
+        margin-top: 4.5rem;
+      }
+
+      &__head {
+        max-width: 60rem;
+        margin: 0 auto 2.75rem;
+
+        text-align: center;
+      }
+
+      &__k {
+        display: block;
+        margin-bottom: 1.2rem;
+
+        font: 700 0.72rem / 1.4 font-family(fraktion);
+        letter-spacing: 0.22em;
+        text-transform: uppercase;
+      }
+
+      &__title {
+        margin: 0;
+
+        font: 700 clamp(2.4rem, 6.4vw, 6rem) / 0.9 font-family(bigger);
+        letter-spacing: -0.005em;
+        text-transform: uppercase;
+
+        em {
+          display: block;
+          margin-top: 0.12em;
+
+          font-style: normal;
+          font-size: 0.62em;
+          opacity: 0.88;
+        }
+      }
+
+      &__sub {
+        margin: 1.25rem auto 0;
+
+        font: 200 1.3rem / 1.45 font-family(editorial);
+        font-style: italic;
+
+        @include mq(phone) {
+          font-size: 1.08rem;
+        }
+      }
+
+      &__row {
+        display: grid;
+        grid-template-columns: repeat(5, minmax(0, 1fr)) minmax(0, 1.6fr) repeat(5, minmax(0, 1fr));
+        align-items: center;
+        gap: 0.7rem;
+
+        padding: 0.75rem 0 1rem;
+
+        @include mq(tablet) {
+          display: flex;
+          gap: 0.8rem;
+          width: max-content;
+          padding: 1rem 1.25rem 1.25rem;
+        }
+      }
+
+      // tablet / phone: one horizontal row you swipe through (never squeezed, never wrapped)
+      &__scroll {
+        @include mq(tablet) {
+          margin: 0 -1.5rem;
+          overflow-x: auto;
+          overscroll-behavior-x: contain;
+          scroll-snap-type: x proximity;
+          scrollbar-width: thin;
+          scrollbar-color: color(secondary) transparent;
+          -webkit-overflow-scrolling: touch;
+        }
+
+        @include mq(phone) {
+          margin: 0 -1rem;
+        }
+      }
+
+      &__trophy {
+        position: relative;
+        padding: 0 0.35rem;
+
+        // elevated above the captains' line
+        transform: translateY(-0.9rem);
+
+        @include mq(tablet) {
+          flex: 0 0 11rem;
+          scroll-snap-align: center;
+        }
+      }
+
+      &__legal {
+        margin: 1.5rem auto 0;
+        max-width: 40rem;
+
+        font: 400 0.62rem / 1.5 font-family(fraktion);
+        letter-spacing: 0.06em;
+        text-align: center;
+        text-transform: uppercase;
+        opacity: 0.6;
+      }
+    }
+
+    .s__cap {
+      display: block;
+      width: 100%;
+      padding: 0;
+
+      appearance: none;
+      background: none;
+      border: 0;
+      border-radius: 0.75rem;
+      cursor: pointer;
+
+      color: #fff6f2;
+      text-align: left;
+
+      @include mq(tablet) {
+        flex: 0 0 8.75rem;
+        scroll-snap-align: center;
+      }
+
+      @include mq(phone) {
+        flex-basis: 8.25rem;
+      }
+
+      &:focus-visible {
+        outline: 2px solid color(secondary);
+        outline-offset: 3px;
+      }
+
+      // equal card widths: size the flip track by the column, not by the SVG's intrinsic width
+      :global(.a-flip__inner) {
+        grid-template-columns: minmax(0, 1fr);
+        width: 100%;
+      }
+
+      &__card {
+        display: flex;
+        flex-direction: column;
+
+        overflow: hidden;
+
+        background:
+          radial-gradient(120% 75% at 50% 4%, color-mix(in srgb, var(--c1) 58%, transparent), transparent 64%),
+          linear-gradient(180deg, #2b0c10 0%, #120405 100%);
+        border-radius: 0.75rem;
+        box-shadow:
+          inset 0 0 0 1px rgba(255, 246, 242, 0.12),
+          0 0.9rem 1.8rem rgba(20, 0, 0, 0.32);
+
+        transition: transform 0.45s ease(out-quint), box-shadow 0.45s ease;
+      }
+
+      &__art {
+        display: block;
+        width: 100%;
+        height: auto;
+        aspect-ratio: 120 / 160;
+      }
+
+      &__foot {
+        display: flex;
+        flex-direction: column;
+        gap: 0.28rem;
+
+        min-width: 0;
+        height: 5.1rem;
+        padding: 0.5rem 0.6rem 0.6rem;
+
+        border-top: 2px solid var(--trim);
+
+        b {
+          flex: 0 0 auto;
+
+          font: 700 1.05rem / 1 font-family(bigger);
+          letter-spacing: 0.02em;
+          text-transform: uppercase;
+        }
+
+        span {
+          font: 400 0.55rem / 1.25 font-family(fraktion);
+          letter-spacing: 0.06em;
+          text-transform: uppercase;
+          opacity: 0.75;
+        }
+
+        i {
+          margin-top: auto;
+          white-space: nowrap;
+
+          font: 400 0.68rem / 1.2 font-family(editorial);
+          font-style: italic;
+          opacity: 0.7;
+        }
+      }
+
+      &:hover &__card,
+      &:focus-visible &__card {
+        transform: translateY(-0.3rem);
+        box-shadow:
+          inset 0 0 0 1px color-mix(in srgb, var(--trim) 70%, transparent),
+          0 1.3rem 2.4rem rgba(20, 0, 0, 0.4);
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .s__pl :global(.a-flip__inner) {
+        animation: none;
+      }
+
+      .s__cap__card {
+        transition: none;
+      }
+
+      .s__note > * {
+        opacity: 1;
+        transform: none;
+        transition: none;
+      }
+
+      .s__pl__svg,
+      .s__sub__svg {
+        transition: none;
+      }
+    }
+  }
+</style>

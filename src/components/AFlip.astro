@@ -1,0 +1,64 @@
+---
+/**
+ * AFlip — the one reversible-jersey interaction used across the football universe
+ * (pitch starters, dugout substitutes and the captain collection). Only the artwork
+ * differs between them; the mechanics, state and accessibility live here.
+ *
+ *   <AFlip class="…" data-…>
+ *     <svg slot="front">…</svg>      ← jersey front
+ *     <svg slot="back">…</svg>       ← jersey back (name + number)
+ *     …anything else (labels) stays static, outside the flipping part
+ *   </AFlip>
+ *
+ * Wiring: call `bindFlips(root)` from src/utils/flip.ts once per section.
+ * State: `.is-flipped` + `aria-pressed` on the button, independent per instance.
+ */
+interface Props {
+  class?: string
+  [key: string]: any
+}
+const { class: className, ...rest } = Astro.props
+---
+
+<button type="button" class:list={['a-flip', 'js-flip', className]} aria-pressed="false" {...rest}>
+  <span class="a-flip__inner">
+    <span class="a-flip__face a-flip__face--front"><slot name="front" /></span>
+    <span class="a-flip__face a-flip__face--back" aria-hidden="true"><slot name="back" /></span>
+  </span>
+  <slot />
+</button>
+
+<style is:global>
+  .a-flip {
+    perspective: 700px;
+  }
+
+  .a-flip__inner {
+    display: grid;
+
+    transform-style: preserve-3d;
+    transition: transform 0.72s cubic-bezier(0.65, 0, 0.35, 1);
+  }
+
+  .a-flip__face {
+    display: block;
+    grid-area: 1 / 1;
+
+    backface-visibility: hidden;
+    -webkit-backface-visibility: hidden;
+  }
+
+  .a-flip__face--back {
+    transform: rotateY(180deg);
+  }
+
+  .a-flip.is-flipped .a-flip__inner {
+    transform: rotateY(180deg);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .a-flip__inner {
+      transition: none;
+    }
+  }
+</style>

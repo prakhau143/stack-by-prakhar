@@ -1,0 +1,526 @@
+---
+// ARCHIVE — every project that isn't in the featured Work fly-through.
+// Built in the Laurels visual language: 1px secondary rules on the primary
+// colour, Bigger Display titles, mono metadata and the star-mask reveal.
+// Filtering + "load more" are progressive: without JS every card is visible.
+import { archiveProjects, categories, projects } from '../data/projects'
+
+const used = new Set(archiveProjects.flatMap((p) => p.categories))
+const filters = ['All', ...categories.filter((c) => used.has(c))]
+const slug = (c: string) => c.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '')
+---
+
+<section id="archive" class="s-archive" data-intersect>
+  <div class="s__inner">
+    <header class="s__head">
+      <h2 class="s__title">Archive</h2>
+      <div class="s__intro">
+        <p class="s__kicker">// {projects.length} projects · {archiveProjects.length} more beyond the featured six</p>
+        <p class="s__lede">The full collection — SaaS, backends, AI tools, automation and the web builds along the way.</p>
+      </div>
+    </header>
+
+    <div class="s__filters" role="group" aria-label="Filter projects by category">
+      {
+        filters.map((f, i) => (
+          <button
+            class="s__filter js-archive-filter"
+            type="button"
+            data-filter={f === 'All' ? 'all' : slug(f)}
+            aria-pressed={i === 0 ? 'true' : 'false'}
+          >
+            {f}
+          </button>
+        ))
+      }
+    </div>
+
+    <ul class="s__grid js-archive-grid">
+      {
+        archiveProjects.map((p, i) => (
+          <li
+            class="s__card js-archive-card"
+            data-cats={p.categories.map(slug).join(' ')}
+            style={`--i:${i % 3}`}
+          >
+            <article class="s__card__inner">
+              <div class:list={['s__card__media', { 'is-low-res': p.image.lowRes }]}>
+                <img
+                  src={p.image.src}
+                  alt=""
+                  width={p.image.width}
+                  height={p.image.height}
+                  loading="lazy"
+                  decoding="async"
+                />
+                <span class="s__card__mask" aria-hidden="true" />
+              </div>
+              <div class="s__card__body">
+                <p class="s__card__meta">
+                  <span>{String(i + 1).padStart(2, '0')}</span>
+                  <span>{p.categories.join(' · ')}</span>
+                </p>
+                <h3 class="s__card__title">
+                  <button
+                    class="s__card__btn js-project-trigger"
+                    type="button"
+                    data-project={p.id}
+                    data-cursor="View"
+                    aria-haspopup="dialog"
+                  >
+                    {p.title}
+                  </button>
+                </h3>
+                <p class="s__card__summary">{p.summary}</p>
+                <p class:list={['s__card__owner', `is-${p.ownership.type}`]}>{p.ownership.label}</p>
+              </div>
+            </article>
+          </li>
+        ))
+      }
+    </ul>
+
+    <div class="s__foot">
+      <p class="s__count js-archive-count" aria-live="polite"></p>
+      <button class="s__more js-archive-more" type="button" hidden>Load more</button>
+    </div>
+  </div>
+</section>
+
+<script>
+  const section = document.querySelector('.s-archive') as HTMLElement
+  if (section) {
+    const cards = Array.from(section.querySelectorAll<HTMLElement>('.js-archive-card'))
+    const filterBtns = Array.from(section.querySelectorAll<HTMLButtonElement>('.js-archive-filter'))
+    const moreBtn = section.querySelector('.js-archive-more') as HTMLButtonElement
+    const count = section.querySelector('.js-archive-count') as HTMLElement
+    const mqPhone = window.matchMedia('(max-width: 767px)')
+
+    const pageSize = () => (mqPhone.matches ? 6 : 9)
+    let filter = 'all'
+    let limit = pageSize()
+
+    const apply = () => {
+      const matching = cards.filter((c) => filter === 'all' || c.dataset.cats!.split(' ').includes(filter))
+      cards.forEach((c) => c.classList.add('is-hidden'))
+      matching.forEach((c, i) => c.classList.toggle('is-hidden', i >= limit))
+      const shown = Math.min(limit, matching.length)
+      moreBtn.hidden = matching.length <= limit
+      moreBtn.textContent = `Load more (${matching.length - shown})`
+      count.textContent = `Showing ${shown} of ${matching.length}`
+      window.dispatchEvent(new Event('resize')) // let ScrollTrigger re-measure the page
+    }
+
+    filterBtns.forEach((btn) =>
+      btn.addEventListener('click', () => {
+        filter = btn.dataset.filter!
+        limit = pageSize()
+        filterBtns.forEach((b) => b.setAttribute('aria-pressed', String(b === btn)))
+        apply()
+      })
+    )
+
+    moreBtn.addEventListener('click', () => {
+      const firstNew = cards.filter((c) => c.classList.contains('is-hidden') && (filter === 'all' || c.dataset.cats!.split(' ').includes(filter)))[0]
+      limit += pageSize()
+      apply()
+      firstNew?.querySelector<HTMLElement>('.js-project-trigger')?.focus({ preventScroll: true })
+    })
+
+    // reveal each card's star mask as it enters the viewport
+    const io = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((e) => {
+          if (e.isIntersecting) {
+            e.target.classList.add('is-revealed')
+            io.unobserve(e.target)
+          }
+        })
+      },
+      { rootMargin: '0px 0px -10% 0px' }
+    )
+    cards.forEach((c) => io.observe(c))
+
+    section.classList.add('is-enhanced')
+    apply()
+  }
+</script>
+
+<style lang="scss">
+  .s-archive {
+    --width: min(76rem, calc(100vw - 6rem));
+
+    position: relative;
+    z-index: 3;
+
+    padding: 10rem 0 12rem;
+
+    background: color(primary);
+    color: color(secondary);
+
+    @include mq(tablet-sm) {
+      --width: calc(100vw - 3rem);
+      padding: 6rem 0 7rem;
+    }
+
+    @include mq(phone) {
+      --width: calc(100vw - 2rem);
+      padding: 4.5rem 0 5rem;
+    }
+
+    &:before {
+      position: absolute;
+      top: 0;
+      left: 0;
+
+      width: 100%;
+      height: 1px;
+
+      background: color(secondary);
+
+      content: '';
+    }
+  }
+
+  .s__inner {
+    margin: 0 auto;
+    width: var(--width);
+  }
+
+  .s__head {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    align-items: end;
+    gap: 2rem;
+    margin-bottom: 2.5rem;
+
+    @include mq(tablet-sm) {
+      grid-template-columns: 1fr;
+      gap: 1rem;
+    }
+  }
+
+  .s__title {
+    margin: 0;
+
+    font: 700 min(13vw, 11rem) / 0.82 font-family(bigger);
+    text-transform: uppercase;
+  }
+
+  .s__intro {
+    max-width: 30rem;
+    padding-bottom: 0.6rem;
+  }
+
+  .s__kicker {
+    margin: 0 0 0.5rem;
+
+    font: 700 0.75rem / 1.4 font-family(fraktion);
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+  }
+
+  .s__lede {
+    margin: 0;
+
+    font: 200 1.35rem / 1.25 font-family(editorial);
+
+    @include mq(phone) {
+      font-size: 1.1rem;
+    }
+  }
+
+  .s__filters {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin-bottom: 2rem;
+    padding: 1rem 0;
+
+    border-top: 1px solid color(secondary);
+    border-bottom: 1px solid color(secondary);
+  }
+
+  .s__filter {
+    padding: 0.55rem 0.95rem;
+
+    color: color(secondary);
+    font: 700 0.75rem / 1 font-family(fraktion);
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
+    background: transparent;
+    border: 1px solid color(secondary);
+    border-radius: 999px;
+    cursor: pointer;
+    transition: background-color 0.3s ease(out-quint), color 0.3s ease(out-quint);
+
+    &:hover,
+    &:focus-visible,
+    &[aria-pressed='true'] {
+      color: color(primary);
+      background: color(secondary);
+    }
+
+    &:focus-visible {
+      outline: 2px solid color(secondary);
+      outline-offset: 2px;
+    }
+  }
+
+  .s__grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    margin: 0;
+    padding: 0;
+
+    list-style: none;
+    border-top: 1px solid color(secondary);
+    border-left: 1px solid color(secondary);
+
+    @include mq(tablet) {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    @include mq(tablet-sm) {
+      grid-template-columns: 1fr;
+    }
+  }
+
+  .s__card {
+    position: relative;
+
+    border-right: 1px solid color(secondary);
+    border-bottom: 1px solid color(secondary);
+
+    &.is-hidden {
+      display: none;
+    }
+
+    &__inner {
+      position: relative;
+
+      display: flex;
+      flex-direction: column;
+      height: 100%;
+      padding: 0.75rem;
+    }
+
+    &__media {
+      position: relative;
+      overflow: hidden;
+      aspect-ratio: 16 / 9;
+
+      background: color(secondary);
+
+      img {
+        display: block;
+        width: 100%;
+        height: 100%;
+
+        object-fit: cover;
+        object-position: top center;
+        transition: scale 1.2s ease(out-quint);
+      }
+
+      // low-resolution sources are shown at native size on a dark panel
+      &.is-low-res img {
+        width: auto;
+        height: auto;
+        max-width: 72%;
+        max-height: 78%;
+        margin: auto;
+        position: absolute;
+        inset: 0;
+        object-fit: contain;
+      }
+    }
+
+    &__mask {
+      position: absolute;
+      inset: -1px;
+
+      background: color(secondary);
+      clip-path: polygon(0 0, 100% 0, 100% 100%, 0 100%);
+      pointer-events: none;
+
+      &:before {
+        position: absolute;
+        inset: 0;
+
+        background: color(primary);
+        mask: url('/images/asset-star.svg') center / 1.5rem 1.5rem no-repeat;
+        transition: transform 0.8s ease(in-cubic);
+
+        content: '';
+      }
+    }
+
+    &__body {
+      display: flex;
+      flex: 1;
+      flex-direction: column;
+      gap: 0.6rem;
+      padding: 1rem 0.25rem 0.25rem;
+    }
+
+    &__meta {
+      display: flex;
+      justify-content: space-between;
+      gap: 1rem;
+      margin: 0;
+
+      font: 700 0.625rem / 1.4 font-family(fraktion);
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+    }
+
+    &__title {
+      margin: 0;
+
+      font: 700 2.4rem / 0.88 font-family(bigger);
+      text-transform: uppercase;
+
+      @include mq(phone) {
+        font-size: 2rem;
+      }
+    }
+
+    &__btn {
+      padding: 0;
+
+      color: inherit;
+      font: inherit;
+      text-align: left;
+      text-transform: inherit;
+      background: none;
+      border: 0;
+      cursor: pointer;
+
+      // stretch the hit area over the whole card
+      &:after {
+        position: absolute;
+        inset: 0;
+
+        content: '';
+      }
+
+      &:focus-visible {
+        outline: none;
+      }
+    }
+
+    &__summary {
+      margin: 0;
+
+      font: 200 1.0625rem / 1.35 font-family(editorial);
+    }
+
+    &__owner {
+      align-self: flex-start;
+      margin: auto 0 0;
+      padding: 0.35rem 0.6rem;
+
+      font: 700 0.625rem / 1.2 font-family(fraktion);
+      letter-spacing: 0.03em;
+      text-transform: uppercase;
+      border: 1px solid color(secondary);
+
+      &.is-employer,
+      &.is-internship {
+        color: color(primary);
+        background: color(secondary);
+      }
+    }
+
+    // hover / focus — echo the Laurels inversion
+    &:hover,
+    &:focus-within {
+      .s__card__inner {
+        color: color(primary);
+        background: color(secondary);
+      }
+
+      .s__card__owner {
+        border-color: color(primary);
+      }
+
+      .s__card__media img {
+        scale: 1.04;
+      }
+    }
+
+    &:focus-within {
+      outline: 2px solid color(secondary);
+      outline-offset: -6px;
+    }
+  }
+
+  // reveal: the star mask wipes away once the card is in view (JS only)
+  .s-archive.is-enhanced .s__card__mask {
+    transition: clip-path 0.8s ease(in-out-quint) calc(var(--i) * 0.12s);
+  }
+
+  .s-archive.is-enhanced .s__card.is-revealed .s__card__mask {
+    clip-path: polygon(0 0, 100% 0, 100% 0, 0 0);
+
+    &:before {
+      transform: translate3d(0, -100%, 0);
+    }
+  }
+
+  .s-archive:not(.is-enhanced) .s__card__mask {
+    display: none;
+  }
+
+  .s__foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    margin-top: 1.5rem;
+
+    @include mq(phone) {
+      flex-direction: column;
+      align-items: stretch;
+    }
+  }
+
+  .s__count {
+    margin: 0;
+
+    font: 700 0.75rem / 1.4 font-family(fraktion);
+    text-transform: uppercase;
+  }
+
+  .s__more {
+    padding: 1rem 2rem;
+
+    color: color(primary);
+    font: 700 1.5rem / 1 font-family(bigger);
+    text-transform: uppercase;
+    background: color(secondary);
+    border: 1px solid color(secondary);
+    cursor: pointer;
+    transition: background-color 0.3s ease(out-quint), color 0.3s ease(out-quint);
+
+    &:hover,
+    &:focus-visible {
+      color: color(secondary);
+      background: transparent;
+    }
+
+    &[hidden] {
+      display: none;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .s-archive.is-enhanced .s__card__mask {
+      display: none;
+    }
+
+    .s__card__media img {
+      transition: none;
+    }
+  }
+</style>

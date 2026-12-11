@@ -1,0 +1,17 @@
+/* Newsreader — SIL Open Font License 1.1 (see /fonts/LICENSES/Newsreader-OFL.txt).
+   Replaces PP Editorial New (commercial licence required for web embedding). */
+@font-face {
+  font-family: 'Newsreader';
+  font-style: normal;
+  font-weight: 400;
+  src: url('/fonts/newsreader-latin-400-normal.woff2') format('woff2');
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Newsreader';
+  font-style: normal;
+  font-weight: 200;
+  src: url('/fonts/newsreader-latin-200-normal.woff2') format('woff2');
+  font-display: swap;
+}

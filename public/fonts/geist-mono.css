@@ -1,0 +1,17 @@
+/* Geist Mono — SIL Open Font License 1.1 (see /fonts/LICENSES/GeistMono-OFL.txt).
+   Replaces PP Fraktion Mono (commercial licence required for web embedding). */
+@font-face {
+  font-family: 'Geist Mono';
+  font-style: normal;
+  font-weight: 400;
+  src: url('/fonts/geist-mono-latin-400-normal.woff2') format('woff2');
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Geist Mono';
+  font-style: normal;
+  font-weight: 700;
+  src: url('/fonts/geist-mono-latin-700-normal.woff2') format('woff2');
+  font-display: swap;
+}

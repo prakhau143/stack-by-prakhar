@@ -1,0 +1,209 @@
+---
+/**
+ * The Champions Trophy — an ORIGINAL silver cup illustration (not a replica of any
+ * real trophy): spotlight, controlled glow, soft floor shadow and a slow light
+ * sweep across the bowl that only runs while the section is in view.
+ */
+interface Props {
+  class?: string
+}
+const { class: className } = Astro.props
+---
+
+<figure class:list={['a-trophy', className]}>
+  <span class="a-trophy__halo" aria-hidden="true"></span>
+  <svg class="a-trophy__svg" viewBox="0 0 200 270" role="img" aria-label="Silver champions trophy">
+    <defs>
+      <linearGradient id="tr-silver" x1="0" y1="0" x2="1" y2="0">
+        <stop offset="0" stop-color="#5d626a" />
+        <stop offset="0.22" stop-color="#e9ecef" />
+        <stop offset="0.4" stop-color="#9da3ab" />
+        <stop offset="0.62" stop-color="#f7f8fa" />
+        <stop offset="0.82" stop-color="#a6abb3" />
+        <stop offset="1" stop-color="#4e535a" />
+      </linearGradient>
+      <linearGradient id="tr-silver-v" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#f4f6f8" />
+        <stop offset="1" stop-color="#8b9098" />
+      </linearGradient>
+      <linearGradient id="tr-plinth" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#2a1416" />
+        <stop offset="1" stop-color="#0c0405" />
+      </linearGradient>
+      <radialGradient id="tr-spot" cx="0.5" cy="0" r="1">
+        <stop offset="0" stop-color="#fff6f2" stop-opacity="0.55" />
+        <stop offset="0.6" stop-color="#fff6f2" stop-opacity="0.06" />
+        <stop offset="1" stop-color="#fff6f2" stop-opacity="0" />
+      </radialGradient>
+      <radialGradient id="tr-glow" cx="0.5" cy="0.5" r="0.5">
+        <stop offset="0" stop-color="#ffffff" stop-opacity="0.55" />
+        <stop offset="1" stop-color="#ffffff" stop-opacity="0" />
+      </radialGradient>
+      <linearGradient id="tr-sweep" x1="0" y1="0" x2="1" y2="0">
+        <stop offset="0" stop-color="#fff" stop-opacity="0" />
+        <stop offset="0.5" stop-color="#fff" stop-opacity="0.75" />
+        <stop offset="1" stop-color="#fff" stop-opacity="0" />
+      </linearGradient>
+      <clipPath id="tr-bowl-clip">
+        <path d="M56 46 Q55 122 90 164 L110 164 Q145 122 144 46 Z" />
+      </clipPath>
+    </defs>
+
+    <!-- spotlight cone + glow -->
+    <path d="M70 0 L130 0 L196 250 L4 250 Z" fill="url(#tr-spot)" />
+    <circle cx="100" cy="110" r="88" fill="url(#tr-glow)" opacity="0.7" />
+
+    <!-- floor shadow -->
+    <ellipse cx="100" cy="256" rx="74" ry="8" fill="#000" opacity="0.35" />
+
+    <!-- handles (behind the bowl) -->
+    <g fill="none" stroke-linecap="round">
+      <path d="M60 60 C14 46 6 132 80 140" stroke="#4e535a" stroke-width="9" />
+      <path d="M60 60 C14 46 6 132 80 140" stroke="url(#tr-silver-v)" stroke-width="6" />
+      <path d="M140 60 C186 46 194 132 120 140" stroke="#4e535a" stroke-width="9" />
+      <path d="M140 60 C186 46 194 132 120 140" stroke="url(#tr-silver-v)" stroke-width="6" />
+      <path d="M36 74 C24 92 28 118 50 128" stroke="#fff" stroke-opacity="0.55" stroke-width="1.6" />
+      <path d="M164 74 C176 92 172 118 150 128" stroke="#fff" stroke-opacity="0.35" stroke-width="1.6" />
+    </g>
+
+    <!-- bowl -->
+    <path d="M56 46 Q55 122 90 164 L110 164 Q145 122 144 46 Z" fill="url(#tr-silver)" />
+    <g clip-path="url(#tr-bowl-clip)">
+      <rect class="a-trophy__sweep" x="-60" y="30" width="46" height="150" fill="url(#tr-sweep)" transform="skewX(-14)" />
+      <path d="M58 96 Q100 108 142 96" stroke="#4e535a" stroke-opacity="0.5" stroke-width="1.4" fill="none" />
+      <path d="M59 102 Q100 114 141 102" stroke="#fff" stroke-opacity="0.5" stroke-width="1" fill="none" />
+      <path d="M72 52 Q70 110 94 156" stroke="#fff" stroke-opacity="0.6" stroke-width="3" fill="none" />
+    </g>
+    <!-- star engraving -->
+    <path d="M100 118 l2.6 5.6 6 .7 -4.5 4.1 1.2 6 -5.3 -3 -5.3 3 1.2 -6 -4.5 -4.1 6 -.7 Z" fill="#fff" opacity="0.7" />
+
+    <!-- rim -->
+    <ellipse cx="100" cy="46" rx="44" ry="8" fill="url(#tr-silver)" />
+    <ellipse cx="100" cy="46" rx="39" ry="5.4" fill="#3d4148" />
+    <ellipse cx="100" cy="47.4" rx="35" ry="3.6" fill="#22252a" />
+
+    <!-- stem + knot -->
+    <path d="M92 162 L108 162 L104 196 L96 196 Z" fill="url(#tr-silver)" />
+    <ellipse cx="100" cy="178" rx="11" ry="5" fill="url(#tr-silver)" />
+    <path d="M78 206 Q100 192 122 206 L126 214 L74 214 Z" fill="url(#tr-silver)" />
+
+    <!-- plinth -->
+    <path d="M66 214 L134 214 L142 252 L58 252 Z" fill="url(#tr-plinth)" />
+    <rect x="62" y="226" width="76" height="5" fill="url(#tr-silver)" opacity="0.9" />
+    <path d="M66 214 L134 214" stroke="#fff" stroke-opacity="0.25" stroke-width="1" />
+  </svg>
+  <figcaption class="a-trophy__cap">
+    <span class="a-trophy__k">The centrepiece</span>
+    <span class="a-trophy__t">The Champions Trophy</span>
+  </figcaption>
+</figure>
+
+<style lang="scss">
+  .a-trophy {
+    position: relative;
+
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.6rem;
+
+    margin: 0;
+  }
+
+  .a-trophy__svg {
+    display: block;
+    width: 100%;
+    height: auto;
+    overflow: visible;
+  }
+
+  // breathing halo: an HTML layer animating opacity only (compositor), so the SVG
+  // itself never repaints for it
+  .a-trophy__halo {
+    position: absolute;
+    top: 8%;
+    left: 50%;
+    z-index: 0;
+
+    width: 110%;
+    aspect-ratio: 1;
+
+    background: radial-gradient(closest-side, rgba(255, 255, 255, 0.5), rgba(255, 255, 255, 0));
+    border-radius: 50%;
+    transform: translateX(-50%);
+    opacity: 0.45;
+
+    pointer-events: none;
+    will-change: opacity;
+
+    animation: a-trophy-glow 4.5s ease-in-out infinite alternate;
+    animation-play-state: paused;
+  }
+
+  .a-trophy__svg,
+  .a-trophy__cap {
+    position: relative;
+    z-index: 1;
+  }
+
+  .a-trophy__sweep {
+    animation: a-trophy-sweep 6s ease-in-out infinite;
+    animation-play-state: paused;
+  }
+
+  :global(.is-live) .a-trophy__halo,
+  :global(.is-live) .a-trophy__sweep {
+    animation-play-state: running;
+  }
+
+  @keyframes a-trophy-glow {
+    from {
+      opacity: 0.3;
+    }
+
+    to {
+      opacity: 0.85;
+    }
+  }
+
+  @keyframes a-trophy-sweep {
+    0%,
+    55% {
+      transform: skewX(-14deg) translateX(0);
+    }
+
+    100% {
+      transform: skewX(-14deg) translateX(230px);
+    }
+  }
+
+  .a-trophy__cap {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.3rem;
+
+    text-align: center;
+  }
+
+  .a-trophy__k {
+    font: 400 0.56rem / 1 font-family(fraktion);
+    letter-spacing: 0.22em;
+    text-transform: uppercase;
+    opacity: 0.75;
+  }
+
+  .a-trophy__t {
+    font: 700 1.05rem / 1 font-family(bigger);
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
+    white-space: nowrap;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .a-trophy__halo,
+    .a-trophy__sweep {
+      animation: none;
+    }
+  }
+</style>

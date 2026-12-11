@@ -1,0 +1,12 @@
+/* SITE */
+Stack by Prakhar — portfolio of Prakhar Mittal (Jaipur, India)
+Built with: Astro, GSAP, Lenis, Sass
+
+/* CREDITS & LICENSE */
+Interactive engine: adapted from the portfolio of Antoine Wodniack (https://wodniack.dev),
+via an adaptation by Vasudutt Pareek, used with permission.
+License of the adapted code: CC BY-NC 4.0 — https://creativecommons.org/licenses/by-nc/4.0/
+Changes: all content replaced, new sections added, fonts replaced with OFL fonts.
+
+/* FONTS */
+Bigger Display (free), Newsreader (SIL OFL 1.1), Geist Mono (SIL OFL 1.1)
